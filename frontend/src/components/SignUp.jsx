@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { registerUser } from '../services/authService';
 
 export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
-  const [fullName, setFullName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -10,26 +12,60 @@ export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
   const [agreed, setAgreed] = useState(true);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!fullName.trim() || !email.trim() || !password) {
-      setError('Please fill in all required fields.');
+
+    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password) {
+      setError("Please fill in all required fields.");
       return;
     }
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
       return;
     }
+
     if (password !== confirmPassword) {
-      setError('Passwords do not match.');
+      setError("Passwords do not match.");
       return;
     }
+
     if (!agreed) {
-      setError('Please accept the Terms & Privacy Policy to continue.');
+      setError("Please accept the Terms & Privacy Policy to continue.");
       return;
     }
-    setError('');
-    onSuccess?.({ fullName: fullName.trim(), email: email.trim() });
+
+    setError("");
+
+    // Prepare data for Django
+    const userData = {
+      username: email.trim(),
+      email: email.trim(),
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      password: password,
+      password2: confirmPassword,
+    };
+
+    try {
+      const result = await registerUser(userData);
+
+      console.log("Registration successful:", result);
+
+      onSuccess?.(result);
+
+    } catch (error) {
+      console.error("Registration error:", error.response?.data);
+
+      const errorData = error.response?.data;
+
+      if (errorData) {
+        const messages = Object.values(errorData).flat();
+        setError(messages.join(" "));
+      } else {
+        setError("Unable to connect to the server. Try again.");
+      }
+    }
   };
 
   return (
@@ -80,19 +116,42 @@ export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
           {/* Full Name */}
           <div>
             <label
-              htmlFor="signup-name"
+              htmlFor="signup-first-name"
               className="block text-xs font-semibold text-stone-700 mb-1.5"
             >
-              Full Name
+              First Name
             </label>
+
             <div className="relative flex items-center">
               <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
               <input
-                id="signup-name"
+                id="signup-first-name"
                 type="text"
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="Foyez Ahmed Nirob"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                placeholder="Foyez"
+                required
+                className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="signup-last-name"
+              className="block text-xs font-semibold text-stone-700 mb-1.5"
+            >
+              Last Name
+            </label>
+
+            <div className="relative flex items-center">
+              <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+              <input
+                id="signup-last-name"
+                type="text"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                placeholder="Nirob"
                 required
                 className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
               />

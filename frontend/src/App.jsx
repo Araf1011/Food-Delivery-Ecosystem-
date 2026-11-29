@@ -91,6 +91,7 @@ export default function App() {
     );
   }
 
+
   return (
     <div className="min-h-screen bg-white text-[#111111]">
       {/* Top Navbar + Hero */}

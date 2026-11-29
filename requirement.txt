@@ -1,20 +1,12 @@
-# Foodly — Food Delivery Ecosystem Requirements
-
-# Runtime
-node>=20.0.0
-npm>=10.0.0
-
-# Frontend Dependencies (frontend/package.json)
-react==19.3.1
-react-dom==19.3.1
-lucide-react==1.81.0
-
-# Frontend Dev Dependencies
-vite==8.4.0
-@vitejs/plugin-react==6.3.0
-tailwindcss==4.3.5
-@tailwindcss/vite==4.3.5
-oxlint==1.94.0
+asgiref==3.13.0
+Django==6.1.3
+django-cors-headers==4.9.0
+djangorestframework==3.18.3
+djangorestframework_simplejwt==5.5.1
+mysqlclient==2.3.2
+PyJWT==2.15.1
+python-dotenv==1.2.4
+sqlparse==0.6.1
 
 # Setup
 # cd frontend

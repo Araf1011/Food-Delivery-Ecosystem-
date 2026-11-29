@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Eye, EyeOff, Lock, Mail } from 'lucide-react';
+import { loginUser } from "../services/authService";
 
 export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
   const [email, setEmail] = useState('');
@@ -8,14 +9,43 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
   const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!email.trim() || !password.trim()) {
-      setError('Please enter both your email and password.');
+      setError("Please enter both your email and password.");
       return;
     }
-    setError('');
-    onSuccess?.({ email: email.trim() });
+
+    setError("");
+
+    // Django expects username, not email
+    const credentials = {
+      username: email.trim(),
+      password: password,
+    };
+
+    try {
+      const data = await loginUser(credentials);
+
+      console.log("Login successful:", data);
+      console.log("Logged-in user:", data.user);
+      console.log("User role:", data.user.role);
+
+      onSuccess?.({
+        email: email.trim(),
+        user: data.user,
+      });
+
+    } catch (error) {
+      console.error("Login error:", error.response?.data);
+
+      if (error.response?.status === 401) {
+        setError("Invalid email or password.");
+      } else {
+        setError("Unable to connect to the server. Try again.");
+      }
+    }
   };
 
   return (
