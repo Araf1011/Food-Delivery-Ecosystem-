@@ -5,7 +5,7 @@
 
 <!-- Animated Typing SVG -->
 <a href="https://github.com/Araf1011/Food-Delivery-Ecosystem-">
-  <img src="https://readme-typing-svg.demolab.com?font=Plus+Jakarta+Sans&weight=700&size=22&duration=3000&pause=1000&color=DF1111&center=true&vCenter=true&width=680&lines=Order+Fresh.+Track+Live.+Deliver+Fast.;React+19+%2B+Tailwind+CSS+v4+%2B+Django+REST+Framework;PostgreSQL+%2B+JWT+Auth+%2B+Real-Time+Order+Workflows" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=Plus+Jakarta+Sans&weight=700&size=22&duration=3000&pause=1000&color=DF1111&center=true&vCenter=true&width=680&lines=Order+Fresh.+Track+Live.+Deliver+Fast.;React+19+%2B+Tailwind+CSS+v4+%2B+Django+REST+Framework;PostgreSQL+(Supabase)+%2B+JWT+Auth+%2B+SSLCommerz+Payments" alt="Typing SVG" />
 </a>
 
 <br/>
@@ -16,7 +16,8 @@
 ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white)
 ![Django](https://img.shields.io/badge/Django-6.1-092E20?style=for-the-badge&logo=django&logoColor=white)
 ![DRF](https://img.shields.io/badge/DRF-REST_API-ff1709?style=for-the-badge&logo=django&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-19-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-4169E1?style=for-the-badge&logo=postgresql&logoColor=white)
+![SSLCommerz](https://img.shields.io/badge/Payments-SSLCommerz-00A859?style=for-the-badge&logo=contactlesspayment&logoColor=white)
 ![JWT](https://img.shields.io/badge/JWT-SimpleJWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)
 
 </div>
@@ -35,8 +36,9 @@
 | Layer | Technologies Used |
 | :--- | :--- |
 | **Frontend** | ![React](https://img.shields.io/badge/-React_19-20232A?style=flat-square&logo=react) ![Vite](https://img.shields.io/badge/-Vite_6-20232A?style=flat-square&logo=vite) ![Tailwind](https://img.shields.io/badge/-Tailwind_CSS_v4-20232A?style=flat-square&logo=tailwindcss) ![JavaScript](https://img.shields.io/badge/-JavaScript_ES2024-20232A?style=flat-square&logo=javascript) ![Axios](https://img.shields.io/badge/-Axios-20232A?style=flat-square&logo=axios) ![Leaflet](https://img.shields.io/badge/-Leaflet_Maps-20232A?style=flat-square&logo=leaflet) `Lucide Icons` |
-| **Backend** | ![Python](https://img.shields.io/badge/-Python_3.13-20232A?style=flat-square&logo=python) ![Django](https://img.shields.io/badge/-Django_6-20232A?style=flat-square&logo=django) `Django REST Framework` `SimpleJWT (Access + Refresh + Blacklist)` `django-cors-headers` |
-| **Database** | ![PostgreSQL](https://img.shields.io/badge/-PostgreSQL-20232A?style=flat-square&logo=postgresql) |
+| **Backend** | ![Python](https://img.shields.io/badge/-Python_3.13-20232A?style=flat-square&logo=python) ![Django](https://img.shields.io/badge/-Django_6-20232A?style=flat-square&logo=django) `Django REST Framework` `SimpleJWT (Access + Refresh + Blacklist)` `django-cors-headers` `sslcommerz-python` |
+| **Database** | ![PostgreSQL](https://img.shields.io/badge/-PostgreSQL_/_Supabase-20232A?style=flat-square&logo=postgresql) |
+| **Payments** | `SSLCommerz Sandbox & Live Gateway` `Cash on Delivery (COD)` |
 
 ---
 
@@ -45,7 +47,8 @@
 ### 🛍️ Customer Storefront
 - **Smart Discovery & Filtering** — Browse featured restaurants, filter by food categories (`Burger`, `Pizza`, `Chicken`, `Noodles`, `Sandwich`, `Dessert`, `Coffee`, `Healthy`), or search dishes & cuisines live.
 - **Interactive Location Picker** — Built-in **Leaflet** map integration for selecting delivery addresses.
-- **Cart & Checkout Flow** — Slide-out cart drawer, live quantity controls, Online Payment / Cash on Delivery options, and order placement.
+- **Cart & Checkout Flow** — Slide-out cart drawer, live quantity controls, **SSLCommerz Online Payment** (Cards, bKash, Nagad, Rocket in Sandbox) or **Cash on Delivery (COD)**, and instant order confirmation.
+- **Payment Verification & Result Pages** — Server-side transaction validation via SSLCommerz Validation API (`val_id`), automatic payment status updates (`paid`), and dedicated `#/payment/success` and `#/payment/failed` result views.
 - **Live Order Tracking** — Floating tracker pill & modal showing real-time status progression (`Order Placed` → `Confirmed` → `Preparing Your Order` → `On Rider` → `Delivered`).
 - **Live Partner Restaurants** — Approved & active restaurants registered through the Restaurant Portal automatically appear on the customer storefront alongside their custom dishes.
 
@@ -58,6 +61,30 @@
 ### 🔐 Security & Admin Controls
 - **JWT Authentication with Auto-Refresh** — Axios interceptor automatically refreshes expired access tokens using the refresh token and queues concurrent requests cleanly.
 - **Admin Approval Gate** — Newly registered restaurants start with `is_approved=False` and appear on the public storefront once approved in Django Admin.
+- **Server-Side Payment Validation** — Online payments are verified against SSLCommerz's Validation API before marking orders as `paid`; failed or cancelled sessions automatically clean up unpaid orders.
+
+---
+
+## 🔄 SSLCommerz Online Payment Flow
+
+```mermaid
+sequenceDiagram
+    participant U as Customer (React)
+    participant B as Django Backend
+    participant S as SSLCommerz Gateway
+
+    U->>B: POST /api/orders/payment/initiate/
+    B->>B: Create Order (unpaid)
+    B->>S: SSLCSession.init_payment()
+    S-->>B: GatewayPageURL
+    B-->>U: { gateway_url }
+    U->>S: Redirect to Hosted Checkout
+    S->>B: POST /api/orders/payment/success/ (val_id)
+    B->>S: Validation.validate_transaction(val_id)
+    S-->>B: VALIDATED
+    B->>B: Mark Order payment_status = "paid"
+    B-->>U: Redirect to /#/payment/success/<orderCode>/<amount>
+```
 
 ---
 
@@ -89,7 +116,7 @@ Food Delivery/
 ├── backend/                  # Django 6 + DRF Backend
 │   ├── accounts/             # Custom User model, JWT login/register/profile
 │   ├── restaurants/          # Restaurant & MenuItem models, Partner Portal & Public APIs
-│   ├── orders/               # Order & OrderItem models, checkout & status tracking
+│   ├── orders/               # Order & OrderItem models, checkout, status tracking & SSLCommerz payment_views.py
 │   ├── menu/                 # Menu app
 │   ├── deliveries/           # Deliveries app
 │   ├── dashboard/            # Dashboard app
@@ -98,7 +125,7 @@ Food Delivery/
 ├── frontend/                 # React 19 + Vite 6 + Tailwind CSS v4
 │   ├── src/
 │   │   ├── api/              # Axios client with JWT auto-refresh interceptor
-│   │   ├── components/       # Storefront, RestaurantPortal, Checkout, OrderTrackerModal, etc.
+│   │   ├── components/       # Storefront, RestaurantPortal, Checkout, PaymentResultPage, OrderTrackerModal, etc.
 │   │   ├── data/             # Static catalog + DB restaurant/menu merger
 │   │   └── services/         # Auth, Order, and Restaurant API service layers
 │   └── package.json
@@ -110,16 +137,34 @@ Food Delivery/
 
 ## 🚀 Getting Started
 
-### 1. Backend Setup (Django + PostgreSQL)
+### 1. Backend Setup (Django + PostgreSQL / Supabase)
 
 ```bash
 cd backend
 python -m venv venv
 .\venv\Scripts\activate
-python -m pip install django djangorestframework djangorestframework-simplejwt django-cors-headers psycopg2-binary python-dotenv
+python -m pip install django djangorestframework djangorestframework-simplejwt django-cors-headers psycopg2-binary python-dotenv requests
+python -m pip install sslcommerz-python --no-deps
 ```
 
-Configure `backend/.env` with your PostgreSQL credentials (`DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`), then run migrations and start the server:
+Configure `backend/.env` with your PostgreSQL/Supabase and SSLCommerz credentials:
+
+```env
+DB_NAME=postgres
+DB_USER=your_db_user
+DB_PASSWORD=your_db_password
+DB_HOST=your_db_host
+DB_PORT=5432
+DB_SSLMODE=require
+
+SSLCOMMERZ_STORE_ID=your_sandbox_store_id
+SSLCOMMERZ_STORE_PASS=your_sandbox_store_password
+SSLCOMMERZ_SANDBOX=True
+BACKEND_URL=http://localhost:8000
+FRONTEND_URL=http://localhost:5173
+```
+
+Then run migrations and start the server:
 
 ```bash
 python manage.py migrate
@@ -150,7 +195,10 @@ npm run dev
 | `GET` / `POST` | `/api/restaurants/menu/` | List or create dishes for the owner's restaurant |
 | `GET` | `/api/restaurants/orders/` | List orders scoped to the owner's restaurant |
 | `POST` | `/api/restaurants/orders/<id>/{confirm,prepare,ready,decline}/` | Restaurant order workflow actions |
-| `GET` / `POST` | `/api/orders/` | Customer order history & checkout creation |
+| `GET` / `POST` | `/api/orders/` | Customer order history & COD checkout creation |
+| `POST` | `/api/orders/payment/initiate/` | Create order & initialize SSLCommerz payment session |
+| `POST` | `/api/orders/payment/success/` | SSLCommerz callback — validates `val_id` & marks order paid |
+| `POST` | `/api/orders/payment/fail/` & `/cancel/` | SSLCommerz callbacks — cleans up unpaid order & redirects |
 
 ---
 

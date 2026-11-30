@@ -18,6 +18,7 @@ import OfferFlashCard from './components/OfferFlashCard';
 import OrderTrackerModal from './components/OrderTrackerModal';
 import CartDrawer from './components/CartDrawer';
 import RestaurantPortal from './components/RestaurantPortal';
+import PaymentResultPage from './components/PaymentResultPage';
 import { RESTAURANTS, mergeStorefrontRestaurants } from './data/restaurants';
 import { logoutUser } from './services/authService';
 import { cancelOrder, getMyOrders } from './services/orderService';
@@ -26,7 +27,8 @@ import { getPublicRestaurants } from './services/restaurantService';
 const INITIAL_CART = [];
 
 function parseHashRoute(restaurantList = RESTAURANTS) {
-  const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+  const rawHash = (window.location.hash || '').replace(/^#\/?/, '');
+  const hash = rawHash.toLowerCase();
   if (hash === 'login') {
     return { view: 'login', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
   }
@@ -35,6 +37,18 @@ function parseHashRoute(restaurantList = RESTAURANTS) {
   }
   if (hash === 'restaurant-portal') {
     return { view: 'restaurant-portal', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash.startsWith('payment/')) {
+    const parts = rawHash.split('/');
+    const result = (parts[1] || '').toLowerCase();
+    return {
+      view: result === 'success' ? 'payment-success' : 'payment-failed',
+      activeNav: 'Home',
+      restaurant: null,
+      profileMode: 'closed',
+      paymentOrderCode: parts[2] || '',
+      paymentExtra: parts[3] || '',
+    };
   }
   if (hash === 'menu') {
     return { view: 'home', activeNav: 'Menu', restaurant: null, profileMode: 'closed' };
@@ -83,6 +97,14 @@ export default function App() {
     }
   });
   const [profileMode, setProfileMode] = useState(initialRoute.profileMode); // 'closed' | 'minimized' | 'expanded'
+  const [paymentData, setPaymentData] = useState(() =>
+    initialRoute.view === 'payment-success' || initialRoute.view === 'payment-failed'
+      ? {
+          orderCode: initialRoute.paymentOrderCode || '',
+          extra: initialRoute.paymentExtra || '',
+        }
+      : null
+  );
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(() => {
     try {
@@ -227,12 +249,19 @@ export default function App() {
       targetHash = '#/signup';
     } else if (view === 'restaurant-portal') {
       targetHash = '#/restaurant-portal';
+    } else if (view === 'payment-success' || view === 'payment-failed') {
+      return;
     } else if (profileMode === 'expanded' && user) {
       targetHash = '#/profile';
     } else if (selectedRestaurant) {
       targetHash = `#/restaurant/${selectedRestaurant.id}`;
     } else if (activeNav !== 'Home') {
       targetHash = `#/${activeNav.toLowerCase()}`;
+    } else {
+      // Don't wipe a restaurant hash while we're still waiting for the API
+      // to load DB restaurants (selectedRestaurant will be set once it loads).
+      const currentSlug = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+      if (currentSlug.startsWith('restaurant/')) return;
     }
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
@@ -246,6 +275,14 @@ export default function App() {
       setActiveNav(next.activeNav);
       setSelectedRestaurant(next.restaurant);
       setProfileMode(next.profileMode);
+      if (next.view === 'payment-success' || next.view === 'payment-failed') {
+        setPaymentData({
+          orderCode: next.paymentOrderCode || '',
+          extra: next.paymentExtra || '',
+        });
+      } else {
+        setPaymentData(null);
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -284,6 +321,22 @@ export default function App() {
         onAuthSuccess={(userData) => setUser(userData)}
         onSignOut={handleSignOut}
         onBackHome={() => setView('home')}
+      />
+    );
+  }
+
+  if (view === 'payment-success' || view === 'payment-failed') {
+    return (
+      <PaymentResultPage
+        success={view === 'payment-success'}
+        orderCode={paymentData?.orderCode || ''}
+        amount={view === 'payment-success' ? paymentData?.extra : undefined}
+        reason={view === 'payment-failed' ? paymentData?.extra : undefined}
+        onBackHome={() => {
+          setView('home');
+          setPaymentData(null);
+          window.location.hash = '#/';
+        }}
       />
     );
   }

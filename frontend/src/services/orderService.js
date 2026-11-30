@@ -5,6 +5,11 @@ export const createOrder = async (orderData) => {
     return response.data;
 };
 
+export const initiatePayment = async (orderData) => {
+    const response = await api.post("/orders/payment/initiate/", orderData);
+    return response.data; // { gateway_url, order_id, order_code }
+};
+
 export const getMyOrders = async () => {
     const response = await api.get("/orders/");
     return response.data;

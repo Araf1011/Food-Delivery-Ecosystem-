@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 
 import LocationPickerModal from './LocationPickerModal';
-import { cancelOrder, createOrder } from '../services/orderService';
+import { cancelOrder, createOrder, initiatePayment } from '../services/orderService';
 
 export default function Checkout({
   cartItems,
@@ -49,25 +49,41 @@ export default function Checkout({
     setError('');
     setSubmitting(true);
 
-    try {
-      const restaurantName =
-        cartItems[0]?.restaurantName || 'Foodly Kitchen';
+    const restaurantName =
+      cartItems[0]?.restaurantName || 'Foodly Kitchen';
 
-      const saved = await createOrder({
-        restaurant_name: restaurantName,
-        delivery_address: address.trim(),
-        latitude: coords?.lat ? Number(coords.lat.toFixed(6)) : null,
-        longitude: coords?.lng ? Number(coords.lng.toFixed(6)) : null,
-        phone: phone.trim(),
-        notes: notes.trim(),
-        payment_method: paymentMethod,
-        items: cartItems.map((item) => ({
-          dish_id: String(item.id),
-          dish_name: item.name,
-          quantity: item.qty,
-          unit_price: item.price.toFixed(2),
-        })),
-      });
+    const orderPayload = {
+      restaurant_name: restaurantName,
+      delivery_address: address.trim(),
+      latitude: coords?.lat ? Number(coords.lat.toFixed(6)) : null,
+      longitude: coords?.lng ? Number(coords.lng.toFixed(6)) : null,
+      phone: phone.trim(),
+      notes: notes.trim(),
+      payment_method: paymentMethod,
+      items: cartItems.map((item) => ({
+        dish_id: String(item.id),
+        dish_name: item.name,
+        quantity: item.qty,
+        unit_price: item.price.toFixed(2),
+      })),
+    };
+
+    if (paymentMethod === 'online') {
+      try {
+        const result = await initiatePayment(orderPayload);
+        window.location.href = result.gateway_url;
+      } catch (err) {
+        const msg =
+          err?.response?.data?.error ||
+          'Could not connect to SSLCommerz payment gateway. Make sure the backend server is running.';
+        setError(msg);
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    try {
+      const saved = await createOrder(orderPayload);
 
       const formattedOrder = {
         dbId: saved.id,
@@ -416,10 +432,12 @@ export default function Checkout({
                 className="w-full sm:w-auto bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 text-white text-sm font-semibold px-7 py-3 rounded-xl shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer"
               >
                 {submitting
-                  ? 'Placing Order...'
+                  ? paymentMethod === 'online'
+                    ? 'Redirecting to SSLCommerz...'
+                    : 'Placing Order...'
                   : paymentMethod === 'cod'
                   ? `Place COD Order ($${total.toFixed(2)})`
-                  : `Pay & Place Order ($${total.toFixed(2)})`}
+                  : `Pay via SSLCommerz ($${total.toFixed(2)})`}
               </button>
             </div>
           </form>
