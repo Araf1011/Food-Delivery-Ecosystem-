@@ -239,3 +239,93 @@ export const RESTAURANTS = [
     ],
   },
 ];
+
+const CATEGORY_IMAGE_MAP = {
+  burger: burgerImg,
+  pizza: pizzaImg,
+  chicken: chickenImg,
+  noodles: noodlesImg,
+  dessert: dessertImg,
+  coffee: coffeeImg,
+  healthy: healthyImg,
+};
+
+function pickCategoryImage(categoryText, fallback = burgerImg) {
+  const lower = (categoryText || '').toLowerCase();
+  const matchedKey = Object.keys(CATEGORY_IMAGE_MAP).find((key) =>
+    lower.includes(key)
+  );
+  return matchedKey ? CATEGORY_IMAGE_MAP[matchedKey] : fallback;
+}
+
+export function mapApiRestaurantToStorefront(apiRest) {
+  const menu = (apiRest.menu_items || []).map((item) => ({
+    id: `db-item-${item.id}`,
+    name: item.name,
+    description: item.description || 'Freshly prepared to order.',
+    price: Number(item.price),
+    image: item.image_url || pickCategoryImage(item.category || apiRest.cuisine),
+    available: item.is_available !== false,
+    category: (item.category || '').toLowerCase(),
+  }));
+
+  const categories = Array.from(
+    new Set([
+      ...(apiRest.cuisine
+        ? apiRest.cuisine
+            .split(',')
+            .map((c) => c.trim().toLowerCase())
+            .filter(Boolean)
+        : []),
+      ...menu.map((m) => m.category).filter(Boolean),
+    ])
+  );
+
+  const tags = [
+    ...(apiRest.cuisine
+      ? apiRest.cuisine.split(',').map((t) => t.trim()).filter(Boolean)
+      : ['Kitchen']),
+    'New Partner',
+  ];
+
+  return {
+    id: `db-rest-${apiRest.id}`,
+    name: apiRest.name,
+    image: apiRest.logo_url || pickCategoryImage(apiRest.cuisine || categories[0]),
+    rating: 4.8,
+    reviews: 25,
+    deliveryTime: '20–30 min',
+    deliveryFee: 0,
+    categories: categories.length ? categories : ['burger'],
+    tags,
+    menu,
+  };
+}
+
+export function mergeStorefrontRestaurants(apiList) {
+  if (!Array.isArray(apiList) || apiList.length === 0) return RESTAURANTS;
+  const mapped = apiList.map(mapApiRestaurantToStorefront);
+  const staticByName = new Map(
+    RESTAURANTS.map((r) => [r.name.toLowerCase(), r])
+  );
+  const newLive = [];
+
+  for (const dbRest of mapped) {
+    const existing = staticByName.get(dbRest.name.toLowerCase());
+    if (existing) {
+      // Merge any custom DB menu items into the matching static restaurant
+      const existingNames = new Set(existing.menu.map((m) => m.name.toLowerCase()));
+      const extraMenu = dbRest.menu.filter(
+        (m) => !existingNames.has(m.name.toLowerCase())
+      );
+      staticByName.set(dbRest.name.toLowerCase(), {
+        ...existing,
+        menu: [...extraMenu, ...existing.menu],
+      });
+    } else {
+      newLive.push(dbRest);
+    }
+  }
+
+  return [...newLive, ...Array.from(staticByName.values())];
+}

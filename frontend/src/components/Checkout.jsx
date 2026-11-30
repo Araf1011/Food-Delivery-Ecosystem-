@@ -2,31 +2,40 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   Banknote,
-  CheckCircle2,
+  Clock,
   CreditCard,
   MapPin,
   ShieldCheck,
   X,
 } from 'lucide-react';
 
+import LocationPickerModal from './LocationPickerModal';
+import { cancelOrder, createOrder } from '../services/orderService';
+
 export default function Checkout({
   cartItems,
   initialAddress = '',
   onClose,
   onOrderPlaced,
+  onOrderCancelled,
 }) {
   const [address, setAddress] = useState(initialAddress);
+  const [coords, setCoords] = useState(null);
+  const [showMapPicker, setShowMapPicker] = useState(false);
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' | 'online'
   const [confirmedOrder, setConfirmedOrder] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelledNotice, setCancelledNotice] = useState(false);
   const [error, setError] = useState('');
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.qty, 0);
   const deliveryFee = subtotal >= 25 || subtotal === 0 ? 0 : 2.0;
   const total = subtotal + deliveryFee;
 
-  const handlePlaceOrder = (e) => {
+  const handlePlaceOrder = async (e) => {
     e.preventDefault();
     if (!address.trim()) {
       setError('Please enter your delivery address.');
@@ -36,16 +45,70 @@ export default function Checkout({
       setError('Please enter a contact phone number for the rider.');
       return;
     }
+
     setError('');
-    const orderId = `FD-${Math.floor(1000 + Math.random() * 9000)}`;
-    setConfirmedOrder({
-      id: orderId,
-      address: address.trim(),
-      paymentMethod,
-      total: total.toFixed(2),
-      itemCount: cartItems.reduce((sum, i) => sum + i.qty, 0),
-    });
-    onOrderPlaced?.();
+    setSubmitting(true);
+
+    try {
+      const restaurantName =
+        cartItems[0]?.restaurantName || 'Foodly Kitchen';
+
+      const saved = await createOrder({
+        restaurant_name: restaurantName,
+        delivery_address: address.trim(),
+        latitude: coords?.lat ? Number(coords.lat.toFixed(6)) : null,
+        longitude: coords?.lng ? Number(coords.lng.toFixed(6)) : null,
+        phone: phone.trim(),
+        notes: notes.trim(),
+        payment_method: paymentMethod,
+        items: cartItems.map((item) => ({
+          dish_id: String(item.id),
+          dish_name: item.name,
+          quantity: item.qty,
+          unit_price: item.price.toFixed(2),
+        })),
+      });
+
+      const formattedOrder = {
+        dbId: saved.id,
+        id: saved.order_code,
+        address: saved.delivery_address,
+        paymentMethod: saved.payment_method,
+        paymentStatus: saved.payment_status || (saved.payment_method === 'online' ? 'paid' : 'unpaid'),
+        total: Number(saved.total_amount).toFixed(2),
+        itemCount: saved.items.reduce((sum, i) => sum + i.quantity, 0),
+        itemsSummary: saved.items
+          .map((i) => `${i.quantity}x ${i.dish_name}`)
+          .join(', '),
+        date: 'Just now',
+        rawStatus: saved.status || 'pending_confirmation',
+        status:
+          saved.status === 'confirmed'
+            ? 'Confirmed • Preparing Your Order'
+            : saved.status_label || 'Pending Confirmation',
+      };
+
+      setConfirmedOrder(formattedOrder);
+      onOrderPlaced?.(formattedOrder);
+    } catch {
+      setError('Could not save order to database. Make sure the backend server is running.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCancelPendingOrder = async () => {
+    if (!confirmedOrder?.dbId) return;
+    setCancelling(true);
+    try {
+      await cancelOrder(confirmedOrder.dbId);
+      setCancelledNotice(true);
+      onOrderCancelled?.(confirmedOrder.dbId);
+    } catch {
+      setError('Unable to cancel order right now.');
+    } finally {
+      setCancelling(false);
+    }
   };
 
   return (
@@ -85,60 +148,99 @@ export default function Checkout({
         </div>
 
         {confirmedOrder ? (
-          /* Order Confirmation Screen */
+          /* Order Confirmation / Pending Restaurant Approval Screen */
           <div className="p-7 sm:p-10 text-center space-y-5">
-            <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center mx-auto">
-              <CheckCircle2 className="w-9 h-9 text-emerald-600" />
-            </div>
+            {cancelledNotice ? (
+              <>
+                <div className="w-16 h-16 rounded-full bg-red-50 border border-red-200 flex items-center justify-center mx-auto">
+                  <X className="w-8 h-8 text-[#DF1111]" />
+                </div>
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-red-700 bg-red-50 px-3 py-1 rounded-full">
+                    Order Cancelled
+                  </span>
+                  <h3 className="text-2xl font-extrabold text-[#111111] mt-3">
+                    Order #{confirmedOrder.id} Cancelled
+                  </h3>
+                  <p className="text-sm text-stone-500 mt-1.5 max-w-md mx-auto">
+                    Your order has been cancelled and removed from the database.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="bg-stone-900 hover:bg-stone-800 text-white text-sm font-semibold px-8 py-3 rounded-xl transition cursor-pointer"
+                >
+                  Back to Home
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="w-16 h-16 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+                  <Clock className="w-9 h-9 text-amber-600" />
+                </div>
 
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full">
-                Status: Confirmed
-              </span>
-              <h3 className="text-2xl font-extrabold text-[#111111] mt-3">
-                Thank you! Order #{confirmedOrder.id}
-              </h3>
-              <p className="text-sm text-stone-500 mt-1.5 max-w-md mx-auto">
-                The restaurant has received your order ({confirmedOrder.itemCount}{' '}
-                {confirmedOrder.itemCount === 1 ? 'item' : 'items'}) and will begin
-                preparing it shortly.
-              </p>
-            </div>
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-700 bg-amber-50 px-3 py-1 rounded-full">
+                    Status: Waiting for Restaurant Confirmation
+                  </span>
+                  <h3 className="text-2xl font-extrabold text-[#111111] mt-3">
+                    Order #{confirmedOrder.id} Placed!
+                  </h3>
+                  <p className="text-sm text-stone-500 mt-1.5 max-w-md mx-auto">
+                    Your order ({confirmedOrder.itemCount}{' '}
+                    {confirmedOrder.itemCount === 1 ? 'item' : 'items'}) is
+                    saved in the database and waiting for the restaurant to
+                    confirm.
+                  </p>
+                </div>
 
-            <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-4 text-left text-xs sm:text-sm space-y-2 max-w-md mx-auto">
-              <div className="flex justify-between gap-4">
-                <span className="text-stone-500">Deliver to</span>
-                <span className="font-semibold text-stone-800 text-right">
-                  {confirmedOrder.address}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-stone-500">Payment Method</span>
-                <span className="font-semibold text-stone-800">
-                  {confirmedOrder.paymentMethod === 'cod'
-                    ? 'Cash on Delivery (Unpaid)'
-                    : 'Online Payment (Paid)'}
-                </span>
-              </div>
-              <div className="flex justify-between gap-4 pt-2 border-t border-stone-200">
-                <span className="text-stone-600 font-medium">
-                  {confirmedOrder.paymentMethod === 'cod'
-                    ? 'Cash Due on Delivery'
-                    : 'Total Paid'}
-                </span>
-                <span className="font-extrabold text-[#DF1111]">
-                  ${confirmedOrder.total}
-                </span>
-              </div>
-            </div>
+                <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-4 text-left text-xs sm:text-sm space-y-2 max-w-md mx-auto">
+                  <div className="flex justify-between gap-4">
+                    <span className="text-stone-500">Deliver to</span>
+                    <span className="font-semibold text-stone-800 text-right">
+                      {confirmedOrder.address}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-stone-500">Payment Method</span>
+                    <span className="font-semibold text-stone-800">
+                      {confirmedOrder.paymentMethod === 'cod'
+                        ? 'Cash on Delivery (Unpaid)'
+                        : 'Online Payment (Paid)'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4 pt-2 border-t border-stone-200">
+                    <span className="text-stone-600 font-medium">
+                      {confirmedOrder.paymentMethod === 'cod'
+                        ? 'Cash Due on Delivery'
+                        : 'Total Paid'}
+                    </span>
+                    <span className="font-extrabold text-[#DF1111]">
+                      ${confirmedOrder.total}
+                    </span>
+                  </div>
+                </div>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold px-8 py-3 rounded-xl shadow-sm transition cursor-pointer"
-            >
-              Back to Home
-            </button>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold px-7 py-3 rounded-xl shadow-sm transition cursor-pointer"
+                  >
+                    Back to Home
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelPendingOrder}
+                    disabled={cancelling}
+                    className="bg-white border border-stone-200 hover:border-red-200 hover:bg-red-50 text-stone-700 hover:text-[#DF1111] text-sm font-semibold px-5 py-3 rounded-xl transition cursor-pointer disabled:opacity-60"
+                  >
+                    {cancelling ? 'Cancelling...' : 'Cancel Order'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           /* Checkout Form */
@@ -158,9 +260,19 @@ export default function Checkout({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-stone-600 mb-1">
-                    Street Address
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-stone-600">
+                      Street Address
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowMapPicker(true)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#DF1111] hover:underline cursor-pointer"
+                    >
+                      <MapPin className="w-3 h-3" />
+                      <span>Pick on Map</span>
+                    </button>
+                  </div>
                   <input
                     type="text"
                     value={address}
@@ -300,9 +412,12 @@ export default function Checkout({
 
               <button
                 type="submit"
-                className="w-full sm:w-auto bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold px-7 py-3 rounded-xl shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer"
+                disabled={submitting}
+                className="w-full sm:w-auto bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 text-white text-sm font-semibold px-7 py-3 rounded-xl shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer"
               >
-                {paymentMethod === 'cod'
+                {submitting
+                  ? 'Placing Order...'
+                  : paymentMethod === 'cod'
                   ? `Place COD Order ($${total.toFixed(2)})`
                   : `Pay & Place Order ($${total.toFixed(2)})`}
               </button>
@@ -310,6 +425,19 @@ export default function Checkout({
           </form>
         )}
       </div>
+
+      {showMapPicker && (
+        <LocationPickerModal
+          initialCoords={coords}
+          initialAddress={address}
+          onClose={() => setShowMapPicker(false)}
+          onConfirm={({ address: pickedAddress, coords: pickedCoords }) => {
+            setAddress(pickedAddress);
+            setCoords(pickedCoords);
+            setShowMapPicker(false);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Search, User, ShoppingBag, Menu, X, ChevronDown } from 'lucide-react';
+import { Search, User, ShoppingBag, Menu, X, ChevronDown, LogOut } from 'lucide-react';
 
 const NAV_LINKS = ['Home', 'Menu', 'Restaurants', 'About'];
 
@@ -25,6 +25,7 @@ export default function Navbar({
   onSignInClick,
   user,
   onSignOut,
+  onProfileClick,
 }) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -140,19 +141,30 @@ export default function Navbar({
             />
           </div>
 
-          {/* Sign In / User Button */}
+          {/* Sign In / User Pill + Logout Icon */}
           {user ? (
-            <button
-              type="button"
-              onClick={onSignOut}
-              title="Click to sign out"
-              className="hidden sm:inline-flex items-center gap-1.5 bg-white/90 hover:bg-white border border-stone-200/90 rounded-full px-4 py-2 text-xs sm:text-sm font-medium text-stone-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-stone-300 transition cursor-pointer"
-            >
-              <User className="w-3.5 h-3.5 text-[#DF1111]" />
-              <span className="max-w-[110px] truncate">
-                {user.fullName || user.email.split('@')[0]}
-              </span>
-            </button>
+            <div className="hidden sm:inline-flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={onProfileClick}
+                title="Open profile"
+                className="inline-flex items-center gap-1.5 bg-white/90 hover:bg-white border border-stone-200/90 hover:border-stone-300 rounded-full px-3.5 py-2 text-xs sm:text-sm font-medium text-stone-800 shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition cursor-pointer"
+              >
+                <User className="w-3.5 h-3.5 text-[#DF1111]" />
+                <span className="max-w-[110px] truncate">
+                  {user.username || user.fullName || user.email?.split('@')[0]}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onSignOut}
+                title="Log out"
+                aria-label="Log out"
+                className="p-2 rounded-full bg-white/90 hover:bg-red-50 border border-stone-200/90 hover:border-red-200 text-stone-600 hover:text-[#DF1111] shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           ) : (
             <button
               type="button"
@@ -228,17 +240,46 @@ export default function Navbar({
               </a>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setMobileOpen(false);
-              onSignInClick();
-            }}
-            className="w-full flex items-center justify-center gap-2 bg-stone-900 text-white rounded-full py-2.5 text-sm font-medium cursor-pointer"
-          >
-            <User className="w-4 h-4" />
-            <span>Sign In</span>
-          </button>
+          {user ? (
+            <div className="flex items-center justify-between gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onProfileClick?.();
+                }}
+                className="flex items-center gap-2 text-sm font-semibold text-stone-800 px-2 py-1 rounded-lg hover:bg-stone-100 cursor-pointer"
+              >
+                <User className="w-4 h-4 text-[#DF1111]" />
+                <span className="truncate">
+                  {user.username || user.fullName || user.email?.split('@')[0]}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false);
+                  onSignOut();
+                }}
+                className="inline-flex items-center gap-1.5 bg-red-50 text-[#DF1111] rounded-full px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onSignInClick();
+              }}
+              className="w-full flex items-center justify-center gap-2 bg-stone-900 text-white rounded-full py-2.5 text-sm font-medium cursor-pointer"
+            >
+              <User className="w-4 h-4" />
+              <span>Sign In</span>
+            </button>
+          )}
         </div>
       )}
     </header>

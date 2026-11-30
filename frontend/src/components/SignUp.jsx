@@ -1,70 +1,75 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
-import { registerUser } from '../services/authService';
+import { ArrowLeft, AtSign, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { loginUser, registerUser } from '../services/authService';
+
+function formatApiError(err) {
+  const data = err?.response?.data;
+  if (!data) {
+    return 'Unable to reach server. Make sure the backend is running.';
+  }
+  if (typeof data.detail === 'string') return data.detail;
+  const firstKey = Object.keys(data)[0];
+  if (firstKey) {
+    const val = data[firstKey];
+    const msg = Array.isArray(val) ? val[0] : String(val);
+    return `${firstKey}: ${msg}`;
+  }
+  return 'Registration failed. Please check your details.';
+}
 
 export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!firstName.trim() || !lastName.trim() || !email.trim() || !password) {
-      setError("Please fill in all required fields.");
+    if (!firstName.trim() || !lastName.trim() || !username.trim() || !email.trim() || !password) {
+      setError('Please fill in all required fields.');
       return;
     }
-
     if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+      setError('Password must be at least 8 characters long.');
       return;
     }
-
     if (password !== confirmPassword) {
-      setError("Passwords do not match.");
+      setError('Passwords do not match.');
       return;
     }
-
     if (!agreed) {
-      setError("Please accept the Terms & Privacy Policy to continue.");
+      setError('Please accept the Terms & Privacy Policy to continue.');
       return;
     }
 
-    setError("");
-
-    // Prepare data for Django
-    const userData = {
-      username: email.trim(),
-      email: email.trim(),
-      first_name: firstName.trim(),
-      last_name: lastName.trim(),
-      password: password,
-      password2: confirmPassword,
-    };
-
+    setError('');
+    setLoading(true);
     try {
-      const result = await registerUser(userData);
+      await registerUser({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        username: username.trim(),
+        email: email.trim(),
+        password,
+        password2: confirmPassword,
+      });
 
-      console.log("Registration successful:", result);
-
-      onSuccess?.(result);
-
-    } catch (error) {
-      console.error("Registration error:", error.response?.data);
-
-      const errorData = error.response?.data;
-
-      if (errorData) {
-        const messages = Object.values(errorData).flat();
-        setError(messages.join(" "));
-      } else {
-        setError("Unable to connect to the server. Try again.");
-      }
+      // Automatically log in with the newly registered account
+      const loginData = await loginUser({
+        username: username.trim(),
+        password,
+      });
+      onSuccess?.(loginData.user);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -113,45 +118,64 @@ export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Full Name */}
-          <div>
-            <label
-              htmlFor="signup-first-name"
-              className="block text-xs font-semibold text-stone-700 mb-1.5"
-            >
-              First Name
-            </label>
-
-            <div className="relative flex items-center">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
-              <input
-                id="signup-first-name"
-                type="text"
-                value={firstName}
-                onChange={(e) => setFirstName(e.target.value)}
-                placeholder="Foyez"
-                required
-                className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
-              />
+          {/* First & Last Name */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="signup-first-name"
+                className="block text-xs font-semibold text-stone-700 mb-1.5"
+              >
+                First Name
+              </label>
+              <div className="relative flex items-center">
+                <User className="w-4 h-4 text-stone-400 absolute left-3 pointer-events-none" />
+                <input
+                  id="signup-first-name"
+                  type="text"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  placeholder="Alex"
+                  required
+                  className="w-full bg-white border border-stone-200 rounded-lg pl-9 pr-3 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
+                />
+              </div>
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="signup-last-name"
-              className="block text-xs font-semibold text-stone-700 mb-1.5"
-            >
-              Last Name
-            </label>
-
-            <div className="relative flex items-center">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+            <div>
+              <label
+                htmlFor="signup-last-name"
+                className="block text-xs font-semibold text-stone-700 mb-1.5"
+              >
+                Last Name
+              </label>
               <input
                 id="signup-last-name"
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder="Nirob"
+                placeholder="Rahman"
+                required
+                className="w-full bg-white border border-stone-200 rounded-lg px-3.5 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
+              />
+            </div>
+          </div>
+
+          {/* Username */}
+          <div>
+            <label
+              htmlFor="signup-username"
+              className="block text-xs font-semibold text-stone-700 mb-1.5"
+            >
+              Username
+            </label>
+            <div className="relative flex items-center">
+              <AtSign className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+              <input
+                id="signup-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="alexrahman"
                 required
                 className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
               />
@@ -195,7 +219,7 @@ export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Create a password (min. 6 chars)"
+                placeholder="Min. 8 characters"
                 required
                 className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-10 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
               />
@@ -260,9 +284,10 @@ export default function SignUp({ onSwitchToLogin, onBackHome, onSuccess }) {
           {/* Submit */}
           <button
             type="submit"
-            className="w-full bg-[#DF1111] hover:bg-[#C50E0E] active:scale-[0.99] text-white text-sm font-semibold py-3 rounded-lg shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer mt-2"
+            disabled={loading}
+            className="w-full bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 active:scale-[0.99] text-white text-sm font-semibold py-3 rounded-lg shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer mt-2"
           >
-            Create Account
+            {loading ? 'Creating Account...' : 'Create Account'}
           </button>
         </form>
 

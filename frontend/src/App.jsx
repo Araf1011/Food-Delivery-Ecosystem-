@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Package } from 'lucide-react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
 import PopularCategories from './components/PopularCategories';
@@ -8,23 +8,171 @@ import RestaurantMenu from './components/RestaurantMenu';
 import Checkout from './components/Checkout';
 import Login from './components/Login';
 import SignUp from './components/SignUp';
+import Profile from './components/Profile';
+import MenuPage from './components/MenuPage';
+import RestaurantsPage from './components/RestaurantsPage';
+import AboutPage from './components/AboutPage';
+import HomeSections from './components/HomeSections';
+import Footer from './components/Footer';
+import OfferFlashCard from './components/OfferFlashCard';
+import OrderTrackerModal from './components/OrderTrackerModal';
+import CartDrawer from './components/CartDrawer';
+import RestaurantPortal from './components/RestaurantPortal';
+import { RESTAURANTS, mergeStorefrontRestaurants } from './data/restaurants';
+import { logoutUser } from './services/authService';
+import { cancelOrder, getMyOrders } from './services/orderService';
+import { getPublicRestaurants } from './services/restaurantService';
 
-const INITIAL_CART = [
-  { id: 'gb-1', name: 'Harvest Sweet Potato Bowl', price: 14.5, qty: 1 },
-  { id: 'sb-2', name: 'Crispy Chicken Burger', price: 11.0, qty: 1 },
-];
+const INITIAL_CART = [];
+
+function parseHashRoute(restaurantList = RESTAURANTS) {
+  const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+  if (hash === 'login') {
+    return { view: 'login', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'signup') {
+    return { view: 'signup', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'restaurant-portal') {
+    return { view: 'restaurant-portal', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'menu') {
+    return { view: 'home', activeNav: 'Menu', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'restaurants') {
+    return { view: 'home', activeNav: 'Restaurants', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'about') {
+    return { view: 'home', activeNav: 'About', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'profile') {
+    return { view: 'home', activeNav: 'Home', restaurant: null, profileMode: 'expanded' };
+  }
+  if (hash.startsWith('restaurant/')) {
+    const slug = hash.replace('restaurant/', '');
+    const found = restaurantList.find((r) => r.id.toLowerCase() === slug) || null;
+    return {
+      view: 'home',
+      activeNav: found ? 'Restaurants' : 'Home',
+      restaurant: found,
+      profileMode: 'closed',
+    };
+  }
+  return { view: 'home', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+}
 
 export default function App() {
-  const [view, setView] = useState('home'); // 'home' | 'login' | 'signup'
-  const [activeNav, setActiveNav] = useState('Home');
+  const initialRoute = parseHashRoute();
+  const [view, setView] = useState(initialRoute.view); // 'home' | 'login' | 'signup'
+  const [activeNav, setActiveNav] = useState(initialRoute.activeNav);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState(null);
-  const [selectedRestaurant, setSelectedRestaurant] = useState(null);
+  const [restaurants, setRestaurants] = useState(RESTAURANTS);
+  const [selectedRestaurant, setSelectedRestaurant] = useState(initialRoute.restaurant);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [cartItems, setCartItems] = useState(INITIAL_CART);
   const [showCart, setShowCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
-  const [user, setUser] = useState(null);
+  const [showTracker, setShowTracker] = useState(false);
+  const [refreshingOrders, setRefreshingOrders] = useState(false);
+  const [showOffer, setShowOffer] = useState(() => {
+    try {
+      return !sessionStorage.getItem('foodly_offer_seen');
+    } catch {
+      return true;
+    }
+  });
+  const [profileMode, setProfileMode] = useState(initialRoute.profileMode); // 'closed' | 'minimized' | 'expanded'
+  const [orders, setOrders] = useState([]);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem('user');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const formatOrders = (data) =>
+    data.map((o) => ({
+      dbId: o.id,
+      id: o.order_code,
+      date: new Date(o.created_at).toLocaleDateString(),
+      rawStatus: o.status,
+      status:
+        o.status === 'confirmed'
+          ? 'Confirmed • Preparing Your Order'
+          : o.status_label || o.status,
+      paymentMethod: o.payment_method,
+      paymentStatus: o.payment_status || (o.payment_method === 'online' ? 'paid' : 'unpaid'),
+      total: Number(o.total_amount).toFixed(2),
+      itemsSummary: o.items
+        .map((i) => `${i.quantity}x ${i.dish_name}`)
+        .join(', '),
+      address: o.delivery_address,
+    }));
+
+  const refreshOrders = async () => {
+    if (!user) return;
+    setRefreshingOrders(true);
+    try {
+      const data = await getMyOrders();
+      if (Array.isArray(data)) {
+        setOrders(formatOrders(data));
+      }
+    } catch {
+      // Ignore transient error
+    } finally {
+      setRefreshingOrders(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    getPublicRestaurants()
+      .then((data) => {
+        if (cancelled || !Array.isArray(data)) return;
+        const merged = mergeStorefrontRestaurants(data);
+        setRestaurants(merged);
+        const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+        if (hash.startsWith('restaurant/')) {
+          const slug = hash.replace('restaurant/', '');
+          const found = merged.find((r) => r.id.toLowerCase() === slug);
+          if (found) setSelectedRestaurant(found);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setOrders([]);
+      return;
+    }
+    let cancelled = false;
+    getMyOrders()
+      .then((data) => {
+        if (cancelled || !Array.isArray(data)) return;
+        setOrders(formatOrders(data));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const handleCancelOrder = async (dbId) => {
+    if (!dbId) return;
+    try {
+      await cancelOrder(dbId);
+      setOrders((prev) => prev.filter((o) => o.dbId !== dbId));
+    } catch {
+      // Ignore if already removed
+    }
+  };
 
   const cartCount = cartItems.reduce((sum, item) => sum + item.qty, 0);
   const cartTotal = cartItems
@@ -56,14 +204,52 @@ export default function App() {
   const handleNavChange = (nav) => {
     setActiveNav(nav);
     setSelectedRestaurant(null);
-    if (nav === 'Restaurants') {
-      setTimeout(() => {
-        document
-          .getElementById('restaurants')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 50);
-    }
+    setProfileMode('closed');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  const handleSignOut = () => {
+    logoutUser();
+    setUser(null);
+    setProfileMode('closed');
+  };
+
+  const handleUpdateUser = (updatedUser) => {
+    setUser(updatedUser);
+    localStorage.setItem('user', JSON.stringify(updatedUser));
+  };
+
+  useEffect(() => {
+    let targetHash = '#/';
+    if (view === 'login') {
+      targetHash = '#/login';
+    } else if (view === 'signup') {
+      targetHash = '#/signup';
+    } else if (view === 'restaurant-portal') {
+      targetHash = '#/restaurant-portal';
+    } else if (profileMode === 'expanded' && user) {
+      targetHash = '#/profile';
+    } else if (selectedRestaurant) {
+      targetHash = `#/restaurant/${selectedRestaurant.id}`;
+    } else if (activeNav !== 'Home') {
+      targetHash = `#/${activeNav.toLowerCase()}`;
+    }
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  }, [view, activeNav, selectedRestaurant, profileMode, user]);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = parseHashRoute(restaurants);
+      setView(next.view);
+      setActiveNav(next.activeNav);
+      setSelectedRestaurant(next.restaurant);
+      setProfileMode(next.profileMode);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [restaurants]);
 
   if (view === 'login') {
     return (
@@ -91,6 +277,17 @@ export default function App() {
     );
   }
 
+  if (view === 'restaurant-portal' || user?.role === 'RESTAURANT') {
+    return (
+      <RestaurantPortal
+        user={user}
+        onAuthSuccess={(userData) => setUser(userData)}
+        onSignOut={handleSignOut}
+        onBackHome={() => setView('home')}
+      />
+    );
+  }
+
 
   return (
     <div className="min-h-screen bg-white text-[#111111]">
@@ -112,9 +309,10 @@ export default function App() {
           onCartClick={() => setShowCart(true)}
           onSignInClick={() => setView('login')}
           user={user}
-          onSignOut={() => setUser(null)}
+          onSignOut={handleSignOut}
+          onProfileClick={() => setProfileMode('minimized')}
         />
-        {!selectedRestaurant && (
+        {activeNav === 'Home' && !selectedRestaurant && profileMode !== 'expanded' && (
           <Hero
             onFindRestaurant={(addr) => {
               setDeliveryAddress(addr);
@@ -128,7 +326,20 @@ export default function App() {
 
       {/* Main Content */}
       <main>
-        {selectedRestaurant ? (
+        {profileMode === 'expanded' && user ? (
+          <Profile
+            mode="expanded"
+            user={user}
+            orders={orders}
+            defaultAddress={deliveryAddress}
+            onExpand={() => setProfileMode('expanded')}
+            onMinimize={() => setProfileMode('minimized')}
+            onClose={() => setProfileMode('closed')}
+            onUpdateUser={handleUpdateUser}
+            onSignOut={handleSignOut}
+            onCancelOrder={handleCancelOrder}
+          />
+        ) : selectedRestaurant ? (
           <RestaurantMenu
             restaurant={selectedRestaurant}
             cartItems={cartItems}
@@ -136,6 +347,36 @@ export default function App() {
             onUpdateQty={handleUpdateQty}
             onBack={() => setSelectedRestaurant(null)}
             onOpenCart={() => setShowCart(true)}
+          />
+        ) : activeNav === 'Menu' ? (
+          <MenuPage
+            restaurants={restaurants}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            cartItems={cartItems}
+            onAddToCart={handleAddToCart}
+            onUpdateQty={handleUpdateQty}
+          />
+        ) : activeNav === 'Restaurants' ? (
+          <RestaurantsPage
+            restaurants={restaurants}
+            selectedCategory={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            onSelectRestaurant={(rest) => {
+              setSelectedRestaurant(rest);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        ) : activeNav === 'About' ? (
+          <AboutPage
+            onExploreRestaurants={() => {
+              setActiveNav('Restaurants');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         ) : (
           <>
@@ -145,6 +386,7 @@ export default function App() {
               searchQuery={searchQuery}
             />
             <FeaturedRestaurants
+              restaurants={restaurants}
               selectedCategory={selectedCategory}
               searchQuery={searchQuery}
               onClearFilter={() => {
@@ -156,104 +398,83 @@ export default function App() {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             />
+            <HomeSections
+              onSignUpClick={() => setView('signup')}
+              onRestaurantPortalClick={() => setView('restaurant-portal')}
+            />
           </>
         )}
       </main>
 
+      <Footer
+        onNavChange={handleNavChange}
+        onSignInClick={() => setView('login')}
+        onRestaurantPortalClick={() => setView('restaurant-portal')}
+      />
+
+      {/* Floating Order Tracker Button (Only visible when user has an active order) */}
+      {orders.some((o) => o.rawStatus !== 'delivered') && (
+        <button
+          type="button"
+          onClick={() => {
+            setShowTracker(true);
+            refreshOrders();
+          }}
+          aria-label="Track active order"
+          className="fixed bottom-6 right-6 z-40 group inline-flex items-center gap-2.5 bg-[#111111] hover:bg-[#DF1111] text-white pl-3.5 pr-4 py-3 rounded-full shadow-[0_12px_30px_rgba(0,0,0,0.28)] transition-all duration-200 hover:scale-105 cursor-pointer"
+        >
+          <span className="relative flex items-center justify-center w-7 h-7 rounded-full bg-[#DF1111] group-hover:bg-white/20">
+            <span className="absolute inset-0 rounded-full bg-[#DF1111] animate-ping opacity-60" />
+            <Package className="relative w-4 h-4 text-white" />
+          </span>
+          <span className="text-xs sm:text-sm font-semibold tracking-tight">
+            Track Order ({orders.filter((o) => o.rawStatus !== 'delivered').length})
+          </span>
+        </button>
+      )}
+
+      {/* Quick Order Tracker Modal */}
+      {showTracker && (
+        <OrderTrackerModal
+          orders={orders}
+          user={user}
+          refreshing={refreshingOrders}
+          onRefresh={refreshOrders}
+          onClose={() => setShowTracker(false)}
+        />
+      )}
+
+      {/* First-Visit Offer Flash Card */}
+      {showOffer && (
+        <OfferFlashCard
+          onClose={() => {
+            sessionStorage.setItem('foodly_offer_seen', '1');
+            setShowOffer(false);
+          }}
+          onOrderNow={() => {
+            sessionStorage.setItem('foodly_offer_seen', '1');
+            setShowOffer(false);
+            handleNavChange('Menu');
+          }}
+        />
+      )}
+
       {/* Cart Drawer */}
       {showCart && (
-        <div
-          className="fixed inset-0 z-50 bg-black/35 backdrop-blur-[2px] flex justify-end"
-          onClick={() => setShowCart(false)}
-        >
-          <div
-            className="w-full max-w-sm bg-white h-full p-6 shadow-2xl flex flex-col justify-between"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="overflow-y-auto pr-1">
-              <div className="flex items-center justify-between pb-4 border-b border-stone-200">
-                <h3 className="text-lg font-bold text-[#111111]">
-                  Your Order ({cartCount})
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => setShowCart(false)}
-                  aria-label="Close cart"
-                  className="p-1.5 rounded-full hover:bg-stone-100 cursor-pointer"
-                >
-                  <X className="w-5 h-5 text-stone-600" />
-                </button>
-              </div>
-
-              {cartItems.length === 0 ? (
-                <p className="text-sm text-stone-500 mt-8 text-center">
-                  Your bag is empty. Add dishes from any restaurant!
-                </p>
-              ) : (
-                <ul className="divide-y divide-stone-100 mt-4">
-                  {cartItems.map((item) => (
-                    <li
-                      key={item.id}
-                      className="py-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-stone-800 truncate">
-                          {item.name}
-                        </p>
-                        <p className="text-xs text-stone-500 mt-0.5">
-                          ${(item.price * item.qty).toFixed(2)}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        <div className="inline-flex items-center gap-1.5 bg-stone-100 rounded-lg p-1">
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateQty(item.id, item.qty - 1)}
-                            aria-label="Decrease quantity"
-                            className="w-6 h-6 rounded-md bg-white hover:bg-stone-50 flex items-center justify-center text-stone-700 cursor-pointer"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="text-xs font-bold min-w-[16px] text-center">
-                            {item.qty}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateQty(item.id, item.qty + 1)}
-                            aria-label="Increase quantity"
-                            className="w-6 h-6 rounded-md bg-[#DF1111] hover:bg-[#C50E0E] flex items-center justify-center text-white cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            {cartItems.length > 0 && (
-              <div className="pt-4 border-t border-stone-200 space-y-3">
-                <div className="flex items-center justify-between text-sm font-semibold">
-                  <span>Subtotal</span>
-                  <span>${cartTotal}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowCart(false);
-                    setShowCheckout(true);
-                  }}
-                  className="w-full bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold py-3 rounded-lg transition cursor-pointer"
-                >
-                  Proceed to Checkout
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <CartDrawer
+          cartItems={cartItems}
+          onClose={() => setShowCart(false)}
+          onUpdateQty={handleUpdateQty}
+          onClearCart={() => setCartItems([])}
+          onProceedToCheckout={() => {
+            setShowCart(false);
+            setShowCheckout(true);
+          }}
+          onExploreMenu={() => {
+            setShowCart(false);
+            handleNavChange('Menu');
+          }}
+        />
       )}
 
       {/* Checkout Modal (COD + Online Payment) */}
@@ -262,7 +483,33 @@ export default function App() {
           cartItems={cartItems}
           initialAddress={deliveryAddress}
           onClose={() => setShowCheckout(false)}
-          onOrderPlaced={() => setCartItems([])}
+          onOrderPlaced={(newOrder) => {
+            if (newOrder) {
+              setOrders((prev) => [newOrder, ...prev]);
+            }
+            setCartItems([]);
+          }}
+          onOrderCancelled={(dbId) => {
+            setOrders((prev) => prev.filter((o) => o.dbId !== dbId));
+          }}
+        />
+      )}
+
+      {/* Minimized Profile Window */}
+      {profileMode === 'minimized' && user && (
+        <Profile
+          mode="minimized"
+          user={user}
+          orders={orders}
+          defaultAddress={deliveryAddress}
+          onExpand={() => {
+            setProfileMode('expanded');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onMinimize={() => setProfileMode('minimized')}
+          onClose={() => setProfileMode('closed')}
+          onUpdateUser={handleUpdateUser}
+          onSignOut={handleSignOut}
         />
       )}
     </div>

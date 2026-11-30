@@ -1,50 +1,48 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail } from 'lucide-react';
-import { loginUser } from "../services/authService";
+import { ArrowLeft, Eye, EyeOff, Lock, User } from 'lucide-react';
+import { loginUser } from '../services/authService';
+
+function formatApiError(err) {
+  const data = err?.response?.data;
+  if (!data) {
+    return 'Unable to reach server. Make sure the backend is running.';
+  }
+  if (typeof data.detail === 'string') return data.detail;
+  const firstKey = Object.keys(data)[0];
+  if (firstKey) {
+    const val = data[firstKey];
+    return Array.isArray(val) ? val[0] : String(val);
+  }
+  return 'Invalid username or password.';
+}
 
 export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
-    if (!email.trim() || !password.trim()) {
-      setError("Please enter both your email and password.");
+    if (!username.trim() || !password) {
+      setError('Please enter both your username and password.');
       return;
     }
 
-    setError("");
-
-    // Django expects username, not email
-    const credentials = {
-      username: email.trim(),
-      password: password,
-    };
-
+    setError('');
+    setLoading(true);
     try {
-      const data = await loginUser(credentials);
-
-      console.log("Login successful:", data);
-      console.log("Logged-in user:", data.user);
-      console.log("User role:", data.user.role);
-
-      onSuccess?.({
-        email: email.trim(),
-        user: data.user,
+      const data = await loginUser({
+        username: username.trim(),
+        password,
       });
-
-    } catch (error) {
-      console.error("Login error:", error.response?.data);
-
-      if (error.response?.status === 401) {
-        setError("Invalid email or password.");
-      } else {
-        setError("Unable to connect to the server. Try again.");
-      }
+      onSuccess?.(data.user);
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -93,22 +91,22 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Email */}
+          {/* Username */}
           <div>
             <label
-              htmlFor="login-email"
+              htmlFor="login-username"
               className="block text-xs font-semibold text-stone-700 mb-1.5"
             >
-              Email Address
+              Username
             </label>
             <div className="relative flex items-center">
-              <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+              <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
               <input
-                id="login-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
+                id="login-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Enter your username"
                 required
                 className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
               />
@@ -126,7 +124,7 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
               </label>
               <button
                 type="button"
-                onClick={() => setError('Password reset link sent if account exists.')}
+                onClick={() => setError('Password reset is coming soon.')}
                 className="text-xs font-medium text-[#DF1111] hover:underline cursor-pointer"
               >
                 Forgot password?
@@ -172,9 +170,10 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
           {/* Submit */}
           <button
             type="submit"
-            className="w-full bg-[#DF1111] hover:bg-[#C50E0E] active:scale-[0.99] text-white text-sm font-semibold py-3 rounded-lg shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer mt-2"
+            disabled={loading}
+            className="w-full bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 active:scale-[0.99] text-white text-sm font-semibold py-3 rounded-lg shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer mt-2"
           >
-            Sign In
+            {loading ? 'Signing In...' : 'Sign In'}
           </button>
         </form>
 
@@ -192,7 +191,7 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => onSuccess?.({ email: 'google-user@foodly.app' })}
+            onClick={() => setError('Google OAuth is not configured on backend yet.')}
             className="group flex items-center justify-center gap-2.5 bg-white border border-stone-200/90 hover:border-stone-300 hover:bg-stone-50/70 rounded-xl py-3 px-4 text-xs sm:text-[13px] font-semibold text-stone-800 shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer"
           >
             <svg
@@ -222,7 +221,7 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
 
           <button
             type="button"
-            onClick={() => onSuccess?.({ email: 'apple-user@foodly.app' })}
+            onClick={() => setError('Apple Sign-In is not configured on backend yet.')}
             className="group flex items-center justify-center gap-2.5 bg-[#111111] hover:bg-[#1E1E1E] border border-[#111111] rounded-xl py-3 px-4 text-xs sm:text-[13px] font-semibold text-white shadow-[0_2px_8px_rgba(0,0,0,0.12)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.18)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer"
           >
             <svg

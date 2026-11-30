@@ -2,6 +2,7 @@ import { Clock, Star, ArrowRight } from 'lucide-react';
 import { RESTAURANTS } from '../data/restaurants';
 
 export default function FeaturedRestaurants({
+  restaurants = RESTAURANTS,
   selectedCategory,
   searchQuery,
   onClearFilter,
@@ -9,7 +10,7 @@ export default function FeaturedRestaurants({
 }) {
   const query = searchQuery.trim().toLowerCase();
 
-  const filtered = RESTAURANTS.filter((rest) => {
+  const filtered = restaurants.filter((rest) => {
     const matchesCategory =
       !selectedCategory || rest.categories.includes(selectedCategory);
 

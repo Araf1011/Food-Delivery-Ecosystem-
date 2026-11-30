@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { Package, CheckCircle2, LocateFixed, Loader2 } from 'lucide-react';
+import { Package, CheckCircle2, LocateFixed, Loader2, MapPin } from 'lucide-react';
+import LocationPickerModal from './LocationPickerModal';
 
 export default function Hero({ onFindRestaurant }) {
   const [address, setAddress] = useState('');
+  const [coords, setCoords] = useState(null);
   const [submittedAddress, setSubmittedAddress] = useState('');
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [showMapPicker, setShowMapPicker] = useState(false);
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -51,16 +54,20 @@ export default function Hero({ onFindRestaurant }) {
           // Fall back to formatted coordinates if offline or blocked
         }
 
+        setCoords({ lat: latitude, lng: longitude });
         setAddress(resolved);
         setSubmittedAddress(resolved);
         setLocating(false);
+        setShowMapPicker(true);
       },
       (err) => {
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setLocationError('Location permission denied. Please enter your address manually.');
+          setLocationError('Location permission denied. You can still pin your spot on the map.');
+          setShowMapPicker(true);
         } else {
-          setLocationError('Unable to detect your location right now.');
+          setLocationError('Unable to detect your location. Please pin it on the map.');
+          setShowMapPicker(true);
         }
       },
       { enableHighAccuracy: true, timeout: 10000 }
@@ -148,12 +155,20 @@ export default function Hero({ onFindRestaurant }) {
             )}
 
             {submittedAddress && (
-              <div className="inline-flex items-center gap-2 text-xs sm:text-sm text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-3.5 py-2">
+              <div className="inline-flex flex-wrap items-center gap-2 text-xs sm:text-sm text-emerald-700 bg-emerald-50 border border-emerald-200/80 rounded-lg px-3.5 py-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>
                   Showing 48+ restaurants delivering near{' '}
                   <strong className="font-semibold">{submittedAddress}</strong>
                 </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker(true)}
+                  className="inline-flex items-center gap-1 text-xs font-bold text-[#DF1111] hover:underline ml-1 cursor-pointer"
+                >
+                  <MapPin className="w-3 h-3" />
+                  Adjust Pin
+                </button>
               </div>
             )}
           </div>
@@ -170,6 +185,21 @@ export default function Hero({ onFindRestaurant }) {
           </div>
         </div>
       </div>
+      {/* Interactive Map Pin Modal */}
+      {showMapPicker && (
+        <LocationPickerModal
+          initialCoords={coords}
+          initialAddress={address}
+          onClose={() => setShowMapPicker(false)}
+          onConfirm={({ address: pickedAddress, coords: pickedCoords }) => {
+            setAddress(pickedAddress);
+            setSubmittedAddress(pickedAddress);
+            setCoords(pickedCoords);
+            setLocationError('');
+            setShowMapPicker(false);
+          }}
+        />
+      )}
     </section>
   );
 }
