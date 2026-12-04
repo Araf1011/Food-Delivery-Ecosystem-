@@ -48,6 +48,15 @@ class CustomerRegistrationSerializer(serializers.ModelSerializer):
 class FoodlyTokenObtainPairSerializer(TokenObtainPairSerializer):
 
     def validate(self, attrs):
+        raw_identifier = (attrs.get(self.username_field) or "").strip()
+        if raw_identifier:
+            matched_user = (
+                User.objects.filter(username__iexact=raw_identifier).first()
+                or User.objects.filter(email__iexact=raw_identifier).first()
+            )
+            if matched_user:
+                attrs[self.username_field] = matched_user.username
+
         data = super().validate(attrs)
 
         data['user'] = {
@@ -57,3 +66,28 @@ class FoodlyTokenObtainPairSerializer(TokenObtainPairSerializer):
             "role": self.user.role,
         }
         return data
+
+
+class PasswordResetRequestSerializer(serializers.Serializer):
+    email = serializers.EmailField()
+
+
+class PasswordResetConfirmSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(
+        write_only=True,
+        validators=[validate_password],
+    )
+    confirm_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        if attrs["new_password"] != attrs["confirm_password"]:
+            raise serializers.ValidationError(
+                {"confirm_password": "Passwords do not match."}
+            )
+        return attrs
+
+
+class GoogleAuthSerializer(serializers.Serializer):
+    credential = serializers.CharField()

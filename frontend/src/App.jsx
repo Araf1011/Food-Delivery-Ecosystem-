@@ -18,7 +18,10 @@ import OfferFlashCard from './components/OfferFlashCard';
 import OrderTrackerModal from './components/OrderTrackerModal';
 import CartDrawer from './components/CartDrawer';
 import RestaurantPortal from './components/RestaurantPortal';
+import RiderPortal from './components/RiderPortal';
 import PaymentResultPage from './components/PaymentResultPage';
+import ResetPassword from './components/ResetPassword';
+import ReviewOrderModal from './components/ReviewOrderModal';
 import { RESTAURANTS, mergeStorefrontRestaurants } from './data/restaurants';
 import { logoutUser } from './services/authService';
 import { cancelOrder, getMyOrders } from './services/orderService';
@@ -37,6 +40,20 @@ function parseHashRoute(restaurantList = RESTAURANTS) {
   }
   if (hash === 'restaurant-portal') {
     return { view: 'restaurant-portal', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash === 'rider-portal') {
+    return { view: 'rider-portal', activeNav: 'Home', restaurant: null, profileMode: 'closed' };
+  }
+  if (hash.startsWith('reset-password/')) {
+    const parts = rawHash.split('/');
+    return {
+      view: 'reset-password',
+      activeNav: 'Home',
+      restaurant: null,
+      profileMode: 'closed',
+      resetUid: parts[1] || '',
+      resetToken: parts[2] || '',
+    };
   }
   if (hash.startsWith('payment/')) {
     const parts = rawHash.split('/');
@@ -85,6 +102,7 @@ export default function App() {
   const [selectedRestaurant, setSelectedRestaurant] = useState(initialRoute.restaurant);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [cartItems, setCartItems] = useState(INITIAL_CART);
+  const [promoCode, setPromoCode] = useState('');
   const [showCart, setShowCart] = useState(false);
   const [showCheckout, setShowCheckout] = useState(false);
   const [showTracker, setShowTracker] = useState(false);
@@ -105,20 +123,46 @@ export default function App() {
         }
       : null
   );
+  const [resetParams, setResetParams] = useState(() =>
+    initialRoute.view === 'reset-password'
+      ? { uid: initialRoute.resetUid || '', token: initialRoute.resetToken || '' }
+      : null
+  );
   const [orders, setOrders] = useState([]);
+  const [skippedReviewIds, setSkippedReviewIds] = useState(() => {
+    try {
+      const saved = sessionStorage.getItem('foodly_skipped_reviews');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
   const [user, setUser] = useState(() => {
     try {
       const saved = localStorage.getItem('user');
-      return saved ? JSON.parse(saved) : null;
+      const token = localStorage.getItem('access_token');
+      const refresh = localStorage.getItem('refresh_token');
+      if (!saved || (!token && !refresh)) {
+        localStorage.removeItem('user');
+        return null;
+      }
+      return JSON.parse(saved);
     } catch {
       return null;
     }
   });
 
+  useEffect(() => {
+    const onAuthExpired = () => setUser(null);
+    window.addEventListener('foodly:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('foodly:auth-expired', onAuthExpired);
+  }, []);
+
   const formatOrders = (data) =>
     data.map((o) => ({
       dbId: o.id,
       id: o.order_code,
+      restaurantName: o.restaurant_name || 'Foodly Kitchen',
       date: new Date(o.created_at).toLocaleDateString(),
       rawStatus: o.status,
       status:
@@ -127,6 +171,11 @@ export default function App() {
           : o.status_label || o.status,
       paymentMethod: o.payment_method,
       paymentStatus: o.payment_status || (o.payment_method === 'online' ? 'paid' : 'unpaid'),
+      estimatedPrepMinutes: o.estimated_prep_minutes || null,
+      riderArrivedAtRestaurant: Boolean(o.rider_arrived_at_restaurant),
+      riderUsername: o.rider_username || null,
+      isReviewed: Boolean(o.is_reviewed),
+      reviewRating: o.review_rating || null,
       total: Number(o.total_amount).toFixed(2),
       itemsSummary: o.items
         .map((i) => `${i.quantity}x ${i.dish_name}`)
@@ -243,13 +292,32 @@ export default function App() {
 
   useEffect(() => {
     let targetHash = '#/';
-    if (view === 'login') {
+    if (view === 'reset-password') {
+    return (
+      <ResetPassword
+        uid={resetParams?.uid || ''}
+        token={resetParams?.token || ''}
+        onBackToLogin={() => {
+          setResetParams(null);
+          setView('login');
+        }}
+        onBackHome={() => {
+          setResetParams(null);
+          setView('home');
+        }}
+      />
+    );
+  }
+
+  if (view === 'login') {
       targetHash = '#/login';
     } else if (view === 'signup') {
       targetHash = '#/signup';
     } else if (view === 'restaurant-portal') {
       targetHash = '#/restaurant-portal';
-    } else if (view === 'payment-success' || view === 'payment-failed') {
+    } else if (view === 'rider-portal') {
+      targetHash = '#/rider-portal';
+    } else if (view === 'payment-success' || view === 'payment-failed' || view === 'reset-password') {
       return;
     } else if (profileMode === 'expanded' && user) {
       targetHash = '#/profile';
@@ -283,10 +351,32 @@ export default function App() {
       } else {
         setPaymentData(null);
       }
+      if (next.view === 'reset-password') {
+        setResetParams({ uid: next.resetUid || '', token: next.resetToken || '' });
+      } else {
+        setResetParams(null);
+      }
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [restaurants]);
+
+  if (view === 'reset-password') {
+    return (
+      <ResetPassword
+        uid={resetParams?.uid || ''}
+        token={resetParams?.token || ''}
+        onBackToLogin={() => {
+          setResetParams(null);
+          setView('login');
+        }}
+        onBackHome={() => {
+          setResetParams(null);
+          setView('home');
+        }}
+      />
+    );
+  }
 
   if (view === 'login') {
     return (
@@ -317,6 +407,17 @@ export default function App() {
   if (view === 'restaurant-portal' || user?.role === 'RESTAURANT') {
     return (
       <RestaurantPortal
+        user={user}
+        onAuthSuccess={(userData) => setUser(userData)}
+        onSignOut={handleSignOut}
+        onBackHome={() => setView('home')}
+      />
+    );
+  }
+
+  if (view === 'rider-portal' || user?.role === 'RIDER') {
+    return (
+      <RiderPortal
         user={user}
         onAuthSuccess={(userData) => setUser(userData)}
         onSignOut={handleSignOut}
@@ -391,6 +492,15 @@ export default function App() {
             onUpdateUser={handleUpdateUser}
             onSignOut={handleSignOut}
             onCancelOrder={handleCancelOrder}
+            onOrderReviewed={(dbId, rating) =>
+              setOrders((prev) =>
+                prev.map((o) =>
+                  o.dbId === dbId
+                    ? { ...o, isReviewed: true, reviewRating: rating }
+                    : o
+                )
+              )
+            }
           />
         ) : selectedRestaurant ? (
           <RestaurantMenu
@@ -463,6 +573,7 @@ export default function App() {
         onNavChange={handleNavChange}
         onSignInClick={() => setView('login')}
         onRestaurantPortalClick={() => setView('restaurant-portal')}
+        onRiderPortalClick={() => setView('rider-portal')}
       />
 
       {/* Floating Order Tracker Button (Only visible when user has an active order) */}
@@ -504,8 +615,9 @@ export default function App() {
             sessionStorage.setItem('foodly_offer_seen', '1');
             setShowOffer(false);
           }}
-          onOrderNow={() => {
+          onOrderNow={(code) => {
             sessionStorage.setItem('foodly_offer_seen', '1');
+            if (code) setPromoCode(code);
             setShowOffer(false);
             handleNavChange('Menu');
           }}
@@ -515,12 +627,22 @@ export default function App() {
       {/* Cart Drawer */}
       {showCart && (
         <CartDrawer
+          user={user}
           cartItems={cartItems}
+          promoCode={promoCode}
+          onApplyPromo={setPromoCode}
           onClose={() => setShowCart(false)}
           onUpdateQty={handleUpdateQty}
-          onClearCart={() => setCartItems([])}
+          onClearCart={() => {
+            setCartItems([]);
+            setPromoCode('');
+          }}
           onProceedToCheckout={() => {
             setShowCart(false);
+            if (!user) {
+              setView('login');
+              return;
+            }
             setShowCheckout(true);
           }}
           onExploreMenu={() => {
@@ -533,20 +655,64 @@ export default function App() {
       {/* Checkout Modal (COD + Online Payment) */}
       {showCheckout && (
         <Checkout
+          user={user}
           cartItems={cartItems}
           initialAddress={deliveryAddress}
+          promoCode={promoCode}
+          onApplyPromo={setPromoCode}
+          onSignInClick={() => {
+            setShowCheckout(false);
+            setView('login');
+          }}
           onClose={() => setShowCheckout(false)}
           onOrderPlaced={(newOrder) => {
             if (newOrder) {
               setOrders((prev) => [newOrder, ...prev]);
             }
             setCartItems([]);
+            setPromoCode('');
           }}
           onOrderCancelled={(dbId) => {
             setOrders((prev) => prev.filter((o) => o.dbId !== dbId));
           }}
         />
       )}
+
+      {/* Auto Review Pop-up for Newly Delivered Orders */}
+      {(() => {
+        if (!user || user.role !== 'CUSTOMER' || showCheckout || showCart) return null;
+        const pendingReviewOrder = orders.find(
+          (o) =>
+            o.rawStatus === 'delivered' &&
+            !o.isReviewed &&
+            o.dbId &&
+            !skippedReviewIds.includes(o.dbId)
+        );
+        if (!pendingReviewOrder) return null;
+        return (
+          <ReviewOrderModal
+            order={pendingReviewOrder}
+            onSkip={() => {
+              setSkippedReviewIds((prev) => {
+                const next = [...new Set([...prev, pendingReviewOrder.dbId])];
+                try {
+                  sessionStorage.setItem('foodly_skipped_reviews', JSON.stringify(next));
+                } catch {
+                  // ignore storage error
+                }
+                return next;
+              });
+            }}
+            onSubmitted={(dbId, rating) => {
+              setOrders((prev) =>
+                prev.map((o) =>
+                  o.dbId === dbId ? { ...o, isReviewed: true, reviewRating: rating } : o
+                )
+              );
+            }}
+          />
+        );
+      })()}
 
       {/* Minimized Profile Window */}
       {profileMode === 'minimized' && user && (

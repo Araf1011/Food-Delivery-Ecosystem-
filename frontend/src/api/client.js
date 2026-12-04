@@ -79,6 +79,10 @@ api.interceptors.response.use(
             const refreshToken = localStorage.getItem("refresh_token");
             if (!refreshToken || refreshToken === "undefined" || refreshToken === "null") {
                 isRefreshing = false;
+                localStorage.removeItem("access_token");
+                localStorage.removeItem("refresh_token");
+                localStorage.removeItem("user");
+                window.dispatchEvent(new Event("foodly:auth-expired"));
                 return Promise.reject(error);
             }
 
@@ -88,15 +92,20 @@ api.interceptors.response.use(
                 });
                 const newAccess = res.data.access;
                 localStorage.setItem("access_token", newAccess);
+                if (res.data.refresh) {
+                    localStorage.setItem("refresh_token", res.data.refresh);
+                }
                 api.defaults.headers.common["Authorization"] = `Bearer ${newAccess}`;
                 originalRequest.headers["Authorization"] = `Bearer ${newAccess}`;
                 processQueue(null, newAccess);
                 return api(originalRequest);
             } catch (refreshError) {
                 processQueue(refreshError, null);
-                // Refresh also failed — clear tokens
+                // Refresh also failed — clear tokens and user session
                 localStorage.removeItem("access_token");
                 localStorage.removeItem("refresh_token");
+                localStorage.removeItem("user");
+                window.dispatchEvent(new Event("foodly:auth-expired"));
                 return Promise.reject(refreshError);
             } finally {
                 isRefreshing = false;

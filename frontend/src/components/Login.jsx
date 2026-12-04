@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, User } from 'lucide-react';
-import { loginUser } from '../services/authService';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
+import { googleLogin, loginUser, requestPasswordReset } from '../services/authService';
 
 function formatApiError(err) {
   const data = err?.response?.data;
@@ -23,6 +23,82 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
   const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Forgot password state
+  const [forgotMode, setForgotMode] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
+  const googleBtnRef = useRef(null);
+  const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+  useEffect(() => {
+    if (!googleClientId || forgotMode) return;
+    let cancelled = false;
+
+    const initGoogle = () => {
+      if (cancelled || !window.google?.accounts?.id || !googleBtnRef.current) return false;
+      window.google.accounts.id.initialize({
+        client_id: googleClientId,
+        callback: async (response) => {
+          if (!response?.credential) return;
+          setError('');
+          setLoading(true);
+          try {
+            const data = await googleLogin(response.credential);
+            onSuccess?.(data.user);
+          } catch (err) {
+            setError(formatApiError(err));
+          } finally {
+            setLoading(false);
+          }
+        },
+      });
+      googleBtnRef.current.innerHTML = '';
+      window.google.accounts.id.renderButton(googleBtnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 185,
+        text: 'continue_with',
+      });
+      return true;
+    };
+
+    if (!initGoogle()) {
+      const timer = setInterval(() => {
+        if (initGoogle()) clearInterval(timer);
+      }, 300);
+      return () => {
+        cancelled = true;
+        clearInterval(timer);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [googleClientId, forgotMode, onSuccess]);
+
+  const handleForgotSubmit = async (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) {
+      setError('Please enter your account email address.');
+      return;
+    }
+    setError('');
+    setResetNotice('');
+    setLoading(true);
+    try {
+      const data = await requestPasswordReset(resetEmail.trim());
+      setResetNotice(
+        data?.detail ||
+          'If an account with that email exists, a password reset link has been sent.'
+      );
+    } catch (err) {
+      setError(formatApiError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -75,61 +151,139 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
 
       {/* Centered Card */}
       <div className="w-full max-w-md mx-auto my-10 bg-white rounded-2xl border border-stone-200/80 shadow-[0_14px_40px_rgba(0,0,0,0.06)] p-7 sm:p-9">
-        <div className="text-center mb-7">
-          <h1 className="text-2xl sm:text-[1.75rem] font-extrabold text-[#111111] tracking-tight">
-            Welcome back
-          </h1>
-          <p className="text-sm text-stone-500 mt-1.5">
-            Sign in to your Foodly account to order your favorites
-          </p>
-        </div>
-
-        {error && (
-          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Username */}
-          <div>
-            <label
-              htmlFor="login-username"
-              className="block text-xs font-semibold text-stone-700 mb-1.5"
-            >
-              Username
-            </label>
-            <div className="relative flex items-center">
-              <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
-              <input
-                id="login-username"
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Enter your username"
-                required
-                className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
-              />
+        {forgotMode ? (
+          <>
+            <div className="text-center mb-7">
+              <h1 className="text-2xl sm:text-[1.75rem] font-extrabold text-[#111111] tracking-tight">
+                Reset your password
+              </h1>
+              <p className="text-sm text-stone-500 mt-1.5">
+                Enter your email and we&apos;ll send you a link to reset your password
+              </p>
             </div>
-          </div>
 
-          {/* Password */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="login-password"
-                className="block text-xs font-semibold text-stone-700"
+            {error && (
+              <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                {error}
+              </div>
+            )}
+
+            {resetNotice && (
+              <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-3 text-xs font-medium text-emerald-800 flex items-start gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>
+                  {resetNotice} (In local dev, check the Django server terminal for the link.)
+                </span>
+              </div>
+            )}
+
+            <form onSubmit={handleForgotSubmit} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="forgot-email"
+                  className="block text-xs font-semibold text-stone-700 mb-1.5"
+                >
+                  Email Address
+                </label>
+                <div className="relative flex items-center">
+                  <Mail className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    id="forgot-email"
+                    type="email"
+                    value={resetEmail}
+                    onChange={(e) => setResetEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    required
+                    className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 active:scale-[0.99] text-white text-sm font-semibold py-3 rounded-lg shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer mt-2"
               >
-                Password
-              </label>
+                {loading ? 'Sending Reset Link...' : 'Send Reset Link'}
+              </button>
+            </form>
+
+            <p className="text-center text-xs sm:text-sm text-stone-500 mt-6">
+              Remembered your password?{' '}
               <button
                 type="button"
-                onClick={() => setError('Password reset is coming soon.')}
-                className="text-xs font-medium text-[#DF1111] hover:underline cursor-pointer"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError('');
+                  setResetNotice('');
+                }}
+                className="font-semibold text-[#DF1111] hover:underline cursor-pointer"
               >
-                Forgot password?
+                Back to Sign In
               </button>
+            </p>
+          </>
+        ) : (
+          <>
+            <div className="text-center mb-7">
+              <h1 className="text-2xl sm:text-[1.75rem] font-extrabold text-[#111111] tracking-tight">
+                Welcome back
+              </h1>
+              <p className="text-sm text-stone-500 mt-1.5">
+                Sign in to your Foodly account to order your favorites
+              </p>
             </div>
+
+            {error && (
+              <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              {/* Username */}
+              <div>
+                <label
+                  htmlFor="login-username"
+                  className="block text-xs font-semibold text-stone-700 mb-1.5"
+                >
+                  Username or Email
+                </label>
+                <div className="relative flex items-center">
+                  <User className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
+                  <input
+                    id="login-username"
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter your username or email"
+                    required
+                    className="w-full bg-white border border-stone-200 rounded-lg pl-10 pr-4 py-3 text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400 focus:ring-2 focus:ring-red-500/10 transition"
+                  />
+                </div>
+              </div>
+
+              {/* Password */}
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="login-password"
+                    className="block text-xs font-semibold text-stone-700"
+                  >
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode(true);
+                      setError('');
+                      setResetNotice('');
+                    }}
+                    className="text-xs font-medium text-[#DF1111] hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
             <div className="relative flex items-center">
               <Lock className="w-4 h-4 text-stone-400 absolute left-3.5 pointer-events-none" />
               <input
@@ -189,39 +343,49 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
 
         {/* Social Buttons */}
         <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => setError('Google OAuth is not configured on backend yet.')}
-            className="group flex items-center justify-center gap-2.5 bg-white border border-stone-200/90 hover:border-stone-300 hover:bg-stone-50/70 rounded-xl py-3 px-4 text-xs sm:text-[13px] font-semibold text-stone-800 shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer"
-          >
-            <svg
-              className="w-4 h-4 shrink-0"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
+          {googleClientId ? (
+            <div ref={googleBtnRef} className="flex items-center justify-center min-h-[44px]" />
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                setError(
+                  'Google Sign-In needs VITE_GOOGLE_CLIENT_ID in frontend/.env (free from Google Cloud Console).'
+                )
+              }
+              className="group flex items-center justify-center gap-2.5 bg-white border border-stone-200/90 hover:border-stone-300 hover:bg-stone-50/70 rounded-xl py-3 px-4 text-xs sm:text-[13px] font-semibold text-stone-800 shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_6px_16px_rgba(0,0,0,0.06)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer"
             >
-              <path
-                fill="#4285F4"
-                d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-              />
-            </svg>
-            <span>Google</span>
-          </button>
+              <svg
+                className="w-4 h-4 shrink-0"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+              >
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                />
+              </svg>
+              <span>Google</span>
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={() => setError('Apple Sign-In is not configured on backend yet.')}
+            onClick={() =>
+              setError('Apple Sign-In requires a paid Apple Developer Program account ($99/yr) for web OAuth.')
+            }
             className="group flex items-center justify-center gap-2.5 bg-[#111111] hover:bg-[#1E1E1E] border border-[#111111] rounded-xl py-3 px-4 text-xs sm:text-[13px] font-semibold text-white shadow-[0_2px_8px_rgba(0,0,0,0.12)] hover:shadow-[0_8px_20px_rgba(0,0,0,0.18)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-150 cursor-pointer"
           >
             <svg
@@ -246,6 +410,8 @@ export default function Login({ onSwitchToSignUp, onBackHome, onSuccess }) {
             Sign Up
           </button>
         </p>
+          </>
+        )}
       </div>
 
       <p className="text-center text-xs text-stone-400">

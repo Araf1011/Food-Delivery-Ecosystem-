@@ -110,7 +110,7 @@ export default function RestaurantsPage({
                     >
                       {restaurant.deliveryFee === 0
                         ? 'Free Delivery'
-                        : `$${restaurant.deliveryFee.toFixed(2)} Delivery`}
+                        : `৳${restaurant.deliveryFee.toFixed(2)} Delivery`}
                     </span>
                   </div>
                   <div className="absolute top-3 right-3 bg-white/95 px-2.5 py-1 rounded-full flex items-center gap-1 shadow-xs">

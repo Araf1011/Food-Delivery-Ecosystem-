@@ -1,6 +1,11 @@
 import { Mail, MapPin, Phone } from 'lucide-react';
 
-export default function Footer({ onNavChange, onSignInClick, onRestaurantPortalClick }) {
+export default function Footer({
+  onNavChange,
+  onSignInClick,
+  onRestaurantPortalClick,
+  onRiderPortalClick,
+}) {
   return (
     <footer className="bg-[#141414] text-stone-300 border-t border-stone-800">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 py-12 sm:py-14">
@@ -68,7 +73,7 @@ export default function Footer({ onNavChange, onSignInClick, onRestaurantPortalC
               <li>
                 <button
                   type="button"
-                  onClick={onSignInClick}
+                  onClick={onRiderPortalClick}
                   className="text-stone-400 hover:text-white transition cursor-pointer"
                 >
                   Rider Portal

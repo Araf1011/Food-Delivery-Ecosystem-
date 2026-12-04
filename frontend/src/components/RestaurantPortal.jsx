@@ -937,7 +937,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                   <span>Paid Revenue</span>
                   <DollarSign className="w-4 h-4 text-emerald-500" />
                 </div>
-                <p className="text-2xl font-extrabold mt-2">${totalPaidRevenue.toFixed(2)}</p>
+                <p className="text-2xl font-extrabold mt-2">৳{totalPaidRevenue.toFixed(2)}</p>
               </div>
             </div>
 
@@ -1018,7 +1018,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                           </div>
                           <div className="text-right">
                             <p className="font-extrabold text-base">
-                              ${Number(order.total_amount).toFixed(2)}
+                              ৳{Number(order.total_amount).toFixed(2)}
                             </p>
                             <span
                               className={`text-[10px] font-bold uppercase ${
@@ -1046,11 +1046,17 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                                 {item.quantity}x {item.dish_name}
                               </span>
                               <span className="text-stone-500">
-                                ${(Number(item.unit_price) * item.quantity).toFixed(2)}
+                                ৳{(Number(item.unit_price) * item.quantity).toFixed(2)}
                               </span>
                             </div>
                           ))}
                         </div>
+
+                        {order.rider_arrived_at_restaurant && order.status !== 'delivered' && (
+                          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-800">
+                            Note: Rider{order.rider_username ? ` (${order.rider_username})` : ''} has arrived at your restaurant.
+                          </div>
+                        )}
 
                         <div className="space-y-1.5 text-xs text-stone-600">
                           <div className="flex items-start gap-1.5">
@@ -1128,30 +1134,24 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                         )}
 
                         {order.status === 'confirmed' && (
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() =>
-                                handleOrderAction(order.id, prepareRestaurantOrder)
-                              }
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer"
-                            >
-                              <ChefHat className="w-4 h-4" />
-                              Start Preparing
-                            </button>
+                          order.ready_for_pickup ? (
+                            <div className="w-full rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs font-semibold text-emerald-800 flex items-center justify-center gap-1.5">
+                              <Bike className="w-4 h-4 text-emerald-600" />
+                              <span>Ready for Pickup — Rider Notified</span>
+                            </div>
+                          ) : (
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() =>
                                 handleOrderAction(order.id, readyRestaurantOrder)
                               }
-                              className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 bg-[#111111] hover:bg-[#DF1111] text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer"
+                              className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-[#111111] hover:bg-[#DF1111] text-white text-xs font-bold rounded-xl transition disabled:opacity-50 cursor-pointer"
                             >
                               <Bike className="w-4 h-4" />
-                              Ready for Rider
+                              Ready for Pickup (Notify Rider)
                             </button>
-                          </div>
+                          )
                         )}
 
                         {order.status === 'preparing' && (
@@ -1389,7 +1389,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                           </h3>
                         </div>
                         <span className="font-extrabold text-sm text-[#DF1111]">
-                          ${Number(item.price).toFixed(2)}
+                          ৳{Number(item.price).toFixed(2)}
                         </span>
                       </div>
                       {item.description && (
@@ -1454,7 +1454,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                   <span>Today&apos;s Paid Revenue</span>
                   <TrendingUp className="w-4 h-4 text-[#DF1111]" />
                 </div>
-                <p className="text-2xl font-extrabold mt-2">${todayRevenue.toFixed(2)}</p>
+                <p className="text-2xl font-extrabold mt-2">৳{todayRevenue.toFixed(2)}</p>
               </div>
               <div className="bg-white border border-stone-200/80 rounded-2xl p-5">
                 <div className="flex items-center justify-between text-xs font-semibold text-stone-500">
@@ -1462,7 +1462,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                   <CreditCard className="w-4 h-4 text-blue-500" />
                 </div>
                 <p className="text-2xl font-extrabold mt-2">
-                  ${onlinePaidRevenue.toFixed(2)}
+                  ৳{onlinePaidRevenue.toFixed(2)}
                 </p>
               </div>
               <div className="bg-white border border-stone-200/80 rounded-2xl p-5">
@@ -1471,7 +1471,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                   <Wallet className="w-4 h-4 text-emerald-500" />
                 </div>
                 <p className="text-2xl font-extrabold mt-2">
-                  ${codCollectedRevenue.toFixed(2)}
+                  ৳{codCollectedRevenue.toFixed(2)}
                 </p>
               </div>
               <div className="bg-white border border-stone-200/80 rounded-2xl p-5">
@@ -1480,7 +1480,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                   <Clock className="w-4 h-4 text-amber-500" />
                 </div>
                 <p className="text-2xl font-extrabold mt-2">
-                  ${codPendingRevenue.toFixed(2)}
+                  ৳{codPendingRevenue.toFixed(2)}
                 </p>
               </div>
             </div>
@@ -1514,7 +1514,7 @@ export default function RestaurantPortal({ user, onAuthSuccess, onSignOut, onBac
                           {o.payment_status === 'paid' ? 'Paid' : 'Pending COD'}
                         </span>
                         <span className="font-extrabold">
-                          ${Number(o.total_amount).toFixed(2)}
+                          ৳{Number(o.total_amount).toFixed(2)}
                         </span>
                       </div>
                     </div>

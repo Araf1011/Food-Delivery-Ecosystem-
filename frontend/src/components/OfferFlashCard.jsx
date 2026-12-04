@@ -1,6 +1,15 @@
-import { ArrowRight, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, Sparkles, X } from 'lucide-react';
+import { useState } from 'react';
 
 export default function OfferFlashCard({ onClose, onOrderNow }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard?.writeText('FOODLY20').catch(() => {});
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
@@ -27,22 +36,41 @@ export default function OfferFlashCard({ onClose, onOrderNow }) {
           </span>
 
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-tight">
-            Free Delivery on Orders Over $25
+            20% Off + Free Delivery Over ৳25
           </h2>
 
           <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
-            Order from your favorite Foodly kitchens with zero delivery fees.
-            Available for both <strong className="text-white">Cash on Delivery</strong>{' '}
-            and <strong className="text-white">Online Payment</strong>.
+            Use promo code <strong className="text-amber-300">FOODLY20</strong> at checkout
+            for <strong className="text-white">20% off</strong> your subtotal, plus free delivery
+            on orders over ৳25.
           </p>
+
+          <div className="flex items-center justify-between gap-3 bg-white/10 border border-dashed border-amber-300/60 rounded-xl px-4 py-2.5">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-stone-300 font-semibold">
+                Promo Code
+              </p>
+              <p className="text-base font-extrabold tracking-widest text-amber-300">
+                FOODLY20
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition cursor-pointer"
+            >
+              {copied ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copied ? 'Copied!' : 'Copy'}</span>
+            </button>
+          </div>
 
           <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <button
               type="button"
-              onClick={onOrderNow}
+              onClick={() => onOrderNow?.('FOODLY20')}
               className="inline-flex items-center justify-center gap-2 bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold px-6 py-3 rounded-xl shadow-md transition cursor-pointer"
             >
-              <span>Order Now</span>
+              <span>Apply FOODLY20 &amp; Order</span>
               <ArrowRight className="w-4 h-4" />
             </button>
             <button

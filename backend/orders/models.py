@@ -26,6 +26,15 @@ class Order(models.Model):
         blank=True,
         related_name="orders",
     )
+    rider = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="deliveries",
+    )
+    rider_arrived_at_restaurant = models.BooleanField(default=False)
+    ready_for_pickup = models.BooleanField(default=False)
     restaurant_name = models.CharField(max_length=150, default="Foodly Kitchen")
     delivery_address = models.CharField(max_length=255)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
@@ -51,6 +60,8 @@ class Order(models.Model):
 
     subtotal = models.DecimalField(max_digits=10, decimal_places=2)
     delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    promo_code = models.CharField(max_length=30, blank=True, default="")
+    discount_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total_amount = models.DecimalField(max_digits=10, decimal_places=2)
     estimated_prep_minutes = models.PositiveIntegerField(null=True, blank=True)
 

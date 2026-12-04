@@ -67,3 +67,15 @@ export const deleteMenuItem = async (itemId) => {
     const response = await api.delete(`/restaurants/menu/${itemId}/`);
     return response.data;
 };
+
+export const getRestaurantReviews = async (restaurantName) => {
+    const response = await api.get('/restaurants/reviews/', {
+        params: { restaurant_name: restaurantName },
+    });
+    return response.data;
+};
+
+export const submitRestaurantReview = async (payload) => {
+    const response = await api.post('/restaurants/reviews/', payload);
+    return response.data;
+};

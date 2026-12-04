@@ -48,3 +48,46 @@ class MenuItem(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.restaurant.name})"
+
+
+class RestaurantReview(models.Model):
+    restaurant = models.ForeignKey(
+        Restaurant,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="reviews",
+    )
+    restaurant_name = models.CharField(max_length=150, db_index=True)
+    order = models.OneToOneField(
+        "orders.Order",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="review",
+    )
+    customer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="restaurant_reviews",
+    )
+    rating = models.PositiveSmallIntegerField()
+    restaurant_tags = models.JSONField(default=list, blank=True)
+    comment = models.TextField(blank=True, default="")
+    rider = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="rider_reviews",
+    )
+    rider_rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    rider_tags = models.JSONField(default=list, blank=True)
+    rider_comment = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.restaurant_name} - {self.rating}★ by {self.customer}"

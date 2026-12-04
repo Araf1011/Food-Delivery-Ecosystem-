@@ -13,9 +13,11 @@ import {
   Phone,
   Save,
   ShoppingBag,
+  Star,
   User,
   X,
 } from 'lucide-react';
+import ReviewOrderModal from './ReviewOrderModal';
 
 export default function Profile({
   mode, // 'minimized' | 'expanded'
@@ -28,9 +30,11 @@ export default function Profile({
   onUpdateUser,
   onSignOut,
   onCancelOrder,
+  onOrderReviewed,
 }) {
   const [isEditing, setIsEditing] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [reviewOrder, setReviewOrder] = useState(null);
 
   const [form, setForm] = useState({
     first_name: user?.first_name || '',
@@ -146,7 +150,7 @@ export default function Profile({
               </div>
               <div>
                 <p className="text-base font-extrabold text-[#DF1111]">
-                  ${totalSpent}
+                  ৳{totalSpent}
                 </p>
                 <p className="text-[11px] text-stone-500">Spent</p>
               </div>
@@ -282,7 +286,7 @@ export default function Profile({
               </div>
               <div>
                 <p className="text-xl font-extrabold text-[#111111]">
-                  ${totalSpent}
+                  ৳{totalSpent}
                 </p>
                 <p className="text-xs text-stone-500">Total Amount Spent</p>
               </div>
@@ -476,7 +480,7 @@ export default function Profile({
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
                     <span className="text-base font-extrabold text-[#111111]">
-                      ${Number(order.total).toFixed(2)}
+                      ৳{Number(order.total).toFixed(2)}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-medium text-stone-500">
                       {order.paymentMethod === 'cod' ? (
@@ -502,6 +506,23 @@ export default function Profile({
                         Cancel Order
                       </button>
                     )}
+                    {order.rawStatus === 'delivered' && order.dbId && (
+                      order.isReviewed ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full mt-1">
+                          <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                          Rated {order.reviewRating}/5
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setReviewOrder(order)}
+                          className="inline-flex items-center gap-1 text-[11px] font-bold text-[#DF1111] bg-red-50 hover:bg-red-100 border border-red-200 px-2.5 py-1 rounded-lg mt-1 transition cursor-pointer"
+                        >
+                          <Star className="w-3 h-3" />
+                          Rate &amp; Review
+                        </button>
+                      )
+                    )}
                   </div>
                 </div>
               ))}
@@ -509,6 +530,18 @@ export default function Profile({
           )}
         </div>
       </div>
+
+      {/* Review Modal */}
+      {reviewOrder && (
+        <ReviewOrderModal
+          order={reviewOrder}
+          onSkip={() => setReviewOrder(null)}
+          onSubmitted={(dbId, rating) => {
+            onOrderReviewed?.(dbId, rating);
+            setReviewOrder(null);
+          }}
+        />
+      )}
     </section>
   );
 }

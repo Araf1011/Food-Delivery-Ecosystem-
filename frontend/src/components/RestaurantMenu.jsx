@@ -1,4 +1,6 @@
-import { ArrowLeft, Clock, Minus, Plus, Star, ShoppingBag } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Clock, MessageSquareQuote, Minus, Plus, Star, ShoppingBag } from 'lucide-react';
+import { getRestaurantReviews } from '../services/restaurantService';
 
 export default function RestaurantMenu({
   restaurant,
@@ -8,6 +10,38 @@ export default function RestaurantMenu({
   onBack,
   onOpenCart,
 }) {
+  const [reviewData, setReviewData] = useState({
+    average_rating: null,
+    total_reviews: 0,
+    reviews: [],
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!restaurant?.name) return;
+    getRestaurantReviews(restaurant.name)
+      .then((data) => {
+        if (!cancelled && data) {
+          setReviewData({
+            average_rating: data.average_rating,
+            total_reviews: data.total_reviews || 0,
+            reviews: Array.isArray(data.reviews) ? data.reviews.slice(0, 3) : [],
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurant?.name]);
+
+  const displayRating =
+    reviewData.total_reviews > 0 && reviewData.average_rating != null
+      ? reviewData.average_rating
+      : restaurant.rating;
+  const displayReviewCount =
+    reviewData.total_reviews > 0 ? reviewData.total_reviews : restaurant.reviews;
+
   const getItemQty = (dishId) => {
     const found = cartItems.find((item) => item.id === dishId);
     return found ? found.qty : 0;
@@ -69,9 +103,9 @@ export default function RestaurantMenu({
                 <div className="flex flex-wrap items-center gap-4 mt-3 text-xs sm:text-sm text-stone-600">
                   <span className="inline-flex items-center gap-1 font-semibold text-stone-800">
                     <Star className="w-4 h-4 fill-amber-400 text-amber-400" />
-                    {restaurant.rating}{' '}
+                    {displayRating}{' '}
                     <span className="font-normal text-stone-400">
-                      ({restaurant.reviews} reviews)
+                      ({displayReviewCount} reviews)
                     </span>
                   </span>
                   <span className="inline-flex items-center gap-1.5">
@@ -83,7 +117,7 @@ export default function RestaurantMenu({
                     <strong className="text-stone-800">
                       {restaurant.deliveryFee === 0
                         ? 'Free'
-                        : `$${restaurant.deliveryFee.toFixed(2)}`}
+                        : `৳${restaurant.deliveryFee.toFixed(2)}`}
                     </strong>
                   </span>
                 </div>
@@ -145,7 +179,7 @@ export default function RestaurantMenu({
 
                   <div className="flex items-center justify-between gap-3 mt-3 pt-2">
                     <span className="text-sm sm:text-base font-extrabold text-[#111111]">
-                      ${dish.price.toFixed(2)}
+                      ৳{dish.price.toFixed(2)}
                     </span>
 
                     {dish.available &&
@@ -194,6 +228,64 @@ export default function RestaurantMenu({
               </div>
             );
           })}
+        </div>
+
+        {/* Customer Reviews (Max 3) */}
+        <div className="mt-10">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg sm:text-xl font-bold text-[#111111] flex items-center gap-2">
+              <MessageSquareQuote className="w-5 h-5 text-[#DF1111]" />
+              <span>Customer Reviews</span>
+            </h2>
+            {reviewData.total_reviews > 0 && (
+              <span className="text-xs font-semibold text-stone-500">
+                Showing latest {reviewData.reviews.length} of {reviewData.total_reviews}
+              </span>
+            )}
+          </div>
+
+          {reviewData.reviews.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-stone-200/80 p-6 text-center text-xs sm:text-sm text-stone-500">
+              No customer reviews yet. Order from {restaurant.name} and be the first to leave a review!
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {reviewData.reviews.slice(0, 3).map((rev) => (
+                <div
+                  key={rev.id}
+                  className="bg-white rounded-2xl border border-stone-200/80 p-5 space-y-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.02)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#111111] truncate">
+                      {rev.customer_name}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full shrink-0">
+                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                      {rev.rating}.0
+                    </span>
+                  </div>
+                  {Array.isArray(rev.restaurant_tags) && rev.restaurant_tags.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {rev.restaurant_tags.map((tag) => (
+                        <span
+                          key={tag}
+                          className="text-[10px] font-semibold bg-red-50 text-[#DF1111] px-2 py-0.5 rounded-full"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  <p className="text-xs text-stone-600 leading-relaxed">
+                    {rev.comment ? `“${rev.comment}”` : 'Rated this order.'}
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    {new Date(rev.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

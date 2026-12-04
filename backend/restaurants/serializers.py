@@ -1,7 +1,7 @@
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from .models import Restaurant, MenuItem
+from .models import Restaurant, MenuItem, RestaurantReview
 
 User = get_user_model()
 
@@ -67,3 +67,34 @@ class RestaurantSerializer(serializers.ModelSerializer):
             "owner_username", "menu_items", "created_at",
         ]
         read_only_fields = ["id", "is_approved", "owner_username", "menu_items", "created_at"]
+
+
+class RestaurantReviewSerializer(serializers.ModelSerializer):
+    customer_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RestaurantReview
+        fields = [
+            "id",
+            "restaurant_name",
+            "rating",
+            "restaurant_tags",
+            "comment",
+            "rider_rating",
+            "rider_tags",
+            "rider_comment",
+            "customer_name",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "restaurant_name",
+            "customer_name",
+            "created_at",
+        ]
+
+    def get_customer_name(self, obj):
+        if obj.customer:
+            full = obj.customer.get_full_name().strip()
+            return full or obj.customer.username
+        return "Customer"

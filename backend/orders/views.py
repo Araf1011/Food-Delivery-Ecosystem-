@@ -8,17 +8,14 @@ from .serializers import OrderSerializer
 
 class OrderListCreateView(generics.ListCreateAPIView):
     serializer_class = OrderSerializer
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        if user and user.is_authenticated:
-            return Order.objects.prefetch_related("items").filter(customer=user)
-        return Order.objects.none()
+        return Order.objects.prefetch_related("items").filter(customer=self.request.user)
 
 
 class OrderConfirmView(APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
@@ -28,10 +25,15 @@ class OrderConfirmView(APIView):
 
 
 class OrderCancelOrDeclineView(APIView):
-    permission_classes = [permissions.AllowAny]
+    permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, pk):
         order = get_object_or_404(Order, pk=pk)
+        if order.customer_id != request.user.id and not request.user.is_staff:
+            return Response(
+                {"detail": "You can only cancel your own order."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         order_code = order.order_code
         order.delete()
         return Response(

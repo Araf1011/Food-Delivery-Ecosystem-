@@ -10,10 +10,12 @@ from .views import (
     MenuItemListCreateView,
     MenuItemDetailView,
     PublicRestaurantListView,
+    RestaurantReviewListCreateView,
 )
 
 urlpatterns = [
     path("public/", PublicRestaurantListView.as_view(), name="public-restaurants"),
+    path("reviews/", RestaurantReviewListCreateView.as_view(), name="restaurant-reviews"),
     path("register/", RestaurantOwnerRegisterView.as_view(), name="restaurant-register"),
     path("me/", MyRestaurantView.as_view(), name="my-restaurant"),
     path("orders/", RestaurantOrdersView.as_view(), name="restaurant-orders"),

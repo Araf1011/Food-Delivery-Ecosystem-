@@ -5,6 +5,12 @@ from rest_framework import serializers
 from .models import Order, OrderItem
 
 
+PROMO_CODES = {
+    "FOODLY20": Decimal("0.20"),
+    "WELCOME10": Decimal("0.10"),
+}
+
+
 class OrderItemSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrderItem
@@ -14,6 +20,9 @@ class OrderItemSerializer(serializers.ModelSerializer):
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
+    rider_username = serializers.CharField(source="rider.username", read_only=True, default=None)
+    is_reviewed = serializers.SerializerMethodField()
+    review_rating = serializers.SerializerMethodField()
 
     class Meta:
         model = Order
@@ -30,8 +39,16 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_status",
             "status",
             "status_label",
+            "rider",
+            "rider_username",
+            "rider_arrived_at_restaurant",
+            "ready_for_pickup",
+            "is_reviewed",
+            "review_rating",
             "subtotal",
             "delivery_fee",
+            "promo_code",
+            "discount_amount",
             "total_amount",
             "estimated_prep_minutes",
             "items",
@@ -43,12 +60,27 @@ class OrderSerializer(serializers.ModelSerializer):
             "payment_status",
             "status",
             "status_label",
+            "rider",
+            "rider_username",
+            "rider_arrived_at_restaurant",
+            "ready_for_pickup",
+            "is_reviewed",
+            "review_rating",
             "subtotal",
             "delivery_fee",
+            "discount_amount",
             "total_amount",
             "estimated_prep_minutes",
             "created_at",
         ]
+
+    def get_is_reviewed(self, obj):
+        return hasattr(obj, "review") and obj.review is not None
+
+    def get_review_rating(self, obj):
+        if hasattr(obj, "review") and obj.review is not None:
+            return obj.review.rating
+        return None
 
     def validate_items(self, value):
         if not value:
@@ -70,7 +102,18 @@ class OrderSerializer(serializers.ModelSerializer):
             for item in items_data
         )
         delivery_fee = Decimal("0.00") if subtotal >= Decimal("25.00") else Decimal("2.00")
-        total_amount = subtotal + delivery_fee
+
+        raw_promo = (validated_data.pop("promo_code", "") or "").strip().upper()
+        discount_rate = PROMO_CODES.get(raw_promo)
+        if raw_promo and discount_rate is None:
+            raise serializers.ValidationError({"promo_code": "Invalid promo code."})
+
+        discount_amount = (
+            (subtotal * discount_rate).quantize(Decimal("0.01"))
+            if discount_rate
+            else Decimal("0.00")
+        )
+        total_amount = max(Decimal("0.00"), subtotal - discount_amount + delivery_fee)
 
         payment_method = validated_data.get("payment_method", Order.PaymentMethod.COD)
         payment_status = (
@@ -90,6 +133,8 @@ class OrderSerializer(serializers.ModelSerializer):
             status=Order.Status.PENDING_CONFIRMATION,
             subtotal=subtotal,
             delivery_fee=delivery_fee,
+            promo_code=raw_promo if discount_rate else "",
+            discount_amount=discount_amount,
             total_amount=total_amount,
             **validated_data,
         )

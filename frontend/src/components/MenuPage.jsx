@@ -144,7 +144,7 @@ export default function MenuPage({
 
                   <div className="px-5 pb-5 flex items-center justify-between gap-3">
                     <span className="text-base font-extrabold text-[#111111]">
-                      ${dish.price.toFixed(2)}
+                      ৳{dish.price.toFixed(2)}
                     </span>
 
                     {dish.available &&

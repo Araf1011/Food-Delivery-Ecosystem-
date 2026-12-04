@@ -47,19 +47,26 @@
 ### 🛍️ Customer Storefront
 - **Smart Discovery & Filtering** — Browse featured restaurants, filter by food categories (`Burger`, `Pizza`, `Chicken`, `Noodles`, `Sandwich`, `Dessert`, `Coffee`, `Healthy`), or search dishes & cuisines live.
 - **Interactive Location Picker** — Built-in **Leaflet** map integration for selecting delivery addresses.
-- **Cart & Checkout Flow** — Slide-out cart drawer, live quantity controls, **SSLCommerz Online Payment** (Cards, bKash, Nagad, Rocket in Sandbox) or **Cash on Delivery (COD)**, and instant order confirmation.
+- **Cart, Promo Codes & Checkout Flow** — Slide-out cart drawer with safe clear-cart confirmation, live quantity controls, promo codes (`FOODLY20` for 20% off, `WELCOME10` for 10% off) linked to the Offer Flash Card, unified **`৳` (BDT)** pricing, **SSLCommerz Online Payment** or **Cash on Delivery (COD)**, and a final confirmation dialog before placing orders.
 - **Payment Verification & Result Pages** — Server-side transaction validation via SSLCommerz Validation API (`val_id`), automatic payment status updates (`paid`), and dedicated `#/payment/success` and `#/payment/failed` result views.
-- **Live Order Tracking** — Floating tracker pill & modal showing real-time status progression (`Order Placed` → `Confirmed` → `Preparing Your Order` → `On Rider` → `Delivered`).
+- **Live Order Tracking** — Floating tracker pill & modal with **10s auto-refresh**, restaurant & prep-time details, assigned rider name, rider arrival notes, and real-time status progression (`Order Placed` → `Confirmed` → `Preparing Your Order` → `On Rider` → `Delivered`).
+- **Ratings & Reviews** — Automatic post-delivery pop-up (skippable & accessible anytime from Profile Order History) to rate both **Food/Restaurant** and **Delivery Rider** with star ratings, quick-pick tags, and custom comments. Each restaurant page displays its **latest 3 reviews**.
 - **Live Partner Restaurants** — Approved & active restaurants registered through the Restaurant Portal automatically appear on the customer storefront alongside their custom dishes.
 
 ### 🍽️ Restaurant Partner Portal (`#/restaurant-portal`)
 - **Dedicated Role-Based Portal** — Restaurant owners (`role=RESTAURANT`) sign up or log in directly into an isolated kitchen dashboard.
-- **Live Order Management** — Incoming, Active, and History tabs with **15s auto-refresh**, optional **sound alert chimes**, prep-time selector (`15m`, `25m`, `35m`, `45m`), and one-click status actions (`Confirm`, `Start Preparing`, `Ready for Rider`, `Decline`).
+- **Live Order Management** — Incoming, Active, and History tabs with **15s auto-refresh**, optional **sound alert chimes**, prep-time selector (`15m`, `25m`, `35m`, `45m`), one-click **Confirm** / **Decline** / **Ready for Pickup (Notify Rider)** actions, and live rider arrival notes.
 - **Full Menu CRUD** — Add, edit, delete dishes, toggle `In Stock / Out of Stock`, and pick from **Quick Pick Category pills** matching storefront categories.
 - **Earnings & Store Settings** — Track Today's Paid Revenue, Online Paid vs. COD Collected/Pending, toggle Open/Closed store status, and edit restaurant profile & opening hours.
 
-### 🔐 Security & Admin Controls
-- **JWT Authentication with Auto-Refresh** — Axios interceptor automatically refreshes expired access tokens using the refresh token and queues concurrent requests cleanly.
+### 🛵 Rider Portal (`#/rider-portal`)
+- **Dedicated Rider Dashboard** — Riders (`role=RIDER`) can register, sign in, and monitor **Available Pickups**, **My Active**, and **History** tabs with **15s auto-refresh** and new-order notification banners.
+- **Step-by-Step Delivery Workflow** — **Accept / Reject** orders as soon as they are placed, mark **Arrived at Restaurant** (notifying both customer & kitchen), click **Picked Up • Start Delivery**, and complete with **Mark Delivered & Cash Collected** for COD orders.
+- **Navigation & Contact** — Direct Google Maps links (using pinned coordinates or delivery address) and clickable `tel:` customer phone links.
+
+### 🔐 Security, Auth & Admin Controls
+- **JWT Authentication with Token Rotation** — Axios interceptor refreshes expired access tokens, persists rotated refresh tokens, and enforces authenticated checkout on both frontend and backend.
+- **Forgot Password & Google Sign-In** — Full email-token password reset flow (`#/reset-password/<uid>/<token>`), case-insensitive username/email login, and Google Identity Services OAuth endpoint (`/api/accounts/google/`).
 - **Admin Approval Gate** — Newly registered restaurants start with `is_approved=False` and appear on the public storefront once approved in Django Admin.
 - **Server-Side Payment Validation** — Online payments are verified against SSLCommerz's Validation API before marking orders as `paid`; failed or cancelled sessions automatically clean up unpaid orders.
 
@@ -114,20 +121,21 @@ sequenceDiagram
 ```text
 Food Delivery/
 ├── backend/                  # Django 6 + DRF Backend
-│   ├── accounts/             # Custom User model, JWT login/register/profile
-│   ├── restaurants/          # Restaurant & MenuItem models, Partner Portal & Public APIs
-│   ├── orders/               # Order & OrderItem models, checkout, status tracking & SSLCommerz payment_views.py
+│   ├── accounts/             # Custom User model, JWT login/register, Google OAuth & password reset
+│   ├── restaurants/          # Restaurant, MenuItem & RestaurantReview models, Partner Portal & Public APIs
+│   ├── orders/               # Order & OrderItem models, promo codes, checkout, status tracking & SSLCommerz payment_views.py
+│   ├── deliveries/           # Rider registration, pickup claiming, arrival & delivery completion APIs
 │   ├── menu/                 # Menu app
-│   ├── deliveries/           # Deliveries app
 │   ├── dashboard/            # Dashboard app
 │   ├── config/               # Django settings & root URL routing
 │   └── manage.py
 ├── frontend/                 # React 19 + Vite 6 + Tailwind CSS v4
 │   ├── src/
-│   │   ├── api/              # Axios client with JWT auto-refresh interceptor
-│   │   ├── components/       # Storefront, RestaurantPortal, Checkout, PaymentResultPage, OrderTrackerModal, etc.
+│   │   ├── api/              # Axios client with JWT auto-refresh & rotation interceptor
+│   │   ├── components/       # Storefront, RestaurantPortal, RiderPortal, Checkout, ReviewOrderModal, ResetPassword, etc.
 │   │   ├── data/             # Static catalog + DB restaurant/menu merger
-│   │   └── services/         # Auth, Order, and Restaurant API service layers
+│   │   ├── services/         # Auth, Order, Delivery, and Restaurant API service layers
+│   │   └── utils/            # Shared promo code calculation helpers
 │   └── package.json
 └── docs/
     └── screenshots/          # README UI screenshots
@@ -188,14 +196,20 @@ npm run dev
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `POST` | `/api/accounts/register/` & `/api/accounts/login/` | Customer registration & JWT login |
+| `POST` | `/api/accounts/register/` & `/api/accounts/login/` | Customer registration & JWT login (case-insensitive username or email) |
+| `POST` | `/api/accounts/google/` | Google OAuth ID-token login/registration |
+| `POST` | `/api/accounts/password-reset/` & `/confirm/` | Password reset email link & token confirmation |
 | `POST` | `/api/restaurants/register/` | Restaurant owner + restaurant registration |
 | `GET` | `/api/restaurants/public/` | Public list of approved & active restaurants with menus |
+| `GET` / `POST` | `/api/restaurants/reviews/` | Public latest 3 reviews & customer post-delivery review submission |
 | `GET` / `PATCH` | `/api/restaurants/me/` | Restaurant owner profile & Open/Closed toggle |
 | `GET` / `POST` | `/api/restaurants/menu/` | List or create dishes for the owner's restaurant |
 | `GET` | `/api/restaurants/orders/` | List orders scoped to the owner's restaurant |
-| `POST` | `/api/restaurants/orders/<id>/{confirm,prepare,ready,decline}/` | Restaurant order workflow actions |
-| `GET` / `POST` | `/api/orders/` | Customer order history & COD checkout creation |
+| `POST` | `/api/restaurants/orders/<id>/{confirm,ready,decline}/` | Restaurant order workflow actions |
+| `POST` | `/api/deliveries/register/` | Rider registration (`role=RIDER`) |
+| `GET` | `/api/deliveries/orders/` | List available pickups, active deliveries & rider history |
+| `POST` | `/api/deliveries/orders/<id>/{accept,arrived,pickup,deliver}/` | Rider delivery lifecycle actions |
+| `GET` / `POST` | `/api/orders/` | Authenticated customer order history & COD checkout creation |
 | `POST` | `/api/orders/payment/initiate/` | Create order & initialize SSLCommerz payment session |
 | `POST` | `/api/orders/payment/success/` | SSLCommerz callback — validates `val_id` & marks order paid |
 | `POST` | `/api/orders/payment/fail/` & `/cancel/` | SSLCommerz callbacks — cleans up unpaid order & redirects |

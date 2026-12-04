@@ -6,15 +6,21 @@ import {
   CreditCard,
   MapPin,
   ShieldCheck,
+  Tag,
   X,
 } from 'lucide-react';
 
 import LocationPickerModal from './LocationPickerModal';
 import { cancelOrder, createOrder, initiatePayment } from '../services/orderService';
+import { getPromoDiscount } from '../utils/promo';
 
 export default function Checkout({
+  user,
   cartItems,
   initialAddress = '',
+  promoCode = '',
+  onApplyPromo,
+  onSignInClick,
   onClose,
   onOrderPlaced,
   onOrderCancelled,
@@ -24,7 +30,10 @@ export default function Checkout({
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [promoInput, setPromoInput] = useState(promoCode);
+  const [promoError, setPromoError] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('cod'); // 'cod' | 'online'
+  const [showFinalConfirm, setShowFinalConfirm] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [cancelling, setCancelling] = useState(false);
@@ -33,9 +42,20 @@ export default function Checkout({
 
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.qty, 0);
   const deliveryFee = subtotal >= 25 || subtotal === 0 ? 0 : 2.0;
-  const total = subtotal + deliveryFee;
+  const promo = getPromoDiscount(promoCode, subtotal);
+  const total = Math.max(0, subtotal - promo.discount + deliveryFee);
 
-  const handlePlaceOrder = async (e) => {
+  const handleApplyPromo = () => {
+    const check = getPromoDiscount(promoInput, subtotal);
+    if (!check.valid) {
+      setPromoError('Invalid code. Try FOODLY20 or WELCOME10.');
+      return;
+    }
+    setPromoError('');
+    onApplyPromo?.(check.code);
+  };
+
+  const handlePlaceOrder = (e) => {
     e.preventDefault();
     if (!address.trim()) {
       setError('Please enter your delivery address.');
@@ -46,6 +66,12 @@ export default function Checkout({
       return;
     }
 
+    setError('');
+    setShowFinalConfirm(true);
+  };
+
+  const handleConfirmSubmit = async () => {
+    setShowFinalConfirm(false);
     setError('');
     setSubmitting(true);
 
@@ -60,6 +86,7 @@ export default function Checkout({
       phone: phone.trim(),
       notes: notes.trim(),
       payment_method: paymentMethod,
+      promo_code: promo.valid ? promo.code : '',
       items: cartItems.map((item) => ({
         dish_id: String(item.id),
         dish_name: item.name,
@@ -88,9 +115,11 @@ export default function Checkout({
       const formattedOrder = {
         dbId: saved.id,
         id: saved.order_code,
+        restaurantName: saved.restaurant_name || restaurantName,
         address: saved.delivery_address,
         paymentMethod: saved.payment_method,
         paymentStatus: saved.payment_status || (saved.payment_method === 'online' ? 'paid' : 'unpaid'),
+        estimatedPrepMinutes: saved.estimated_prep_minutes || null,
         total: Number(saved.total_amount).toFixed(2),
         itemCount: saved.items.reduce((sum, i) => sum + i.quantity, 0),
         itemsSummary: saved.items
@@ -163,7 +192,37 @@ export default function Checkout({
           </button>
         </div>
 
-        {confirmedOrder ? (
+        {!user ? (
+          <div className="p-8 sm:p-10 text-center space-y-4">
+            <div className="w-14 h-14 rounded-full bg-red-50 border border-red-100 text-[#DF1111] flex items-center justify-center mx-auto">
+              <ShieldCheck className="w-7 h-7" />
+            </div>
+            <div>
+              <h3 className="text-xl font-extrabold text-[#111111]">
+                Sign in required to order
+              </h3>
+              <p className="text-sm text-stone-500 mt-1 max-w-sm mx-auto">
+                Please sign in or create a customer account before placing your order. Your cart items will be waiting for you.
+              </p>
+            </div>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-5 py-2.5 rounded-xl border border-stone-200 text-sm font-semibold text-stone-700 hover:bg-stone-50 cursor-pointer"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={onSignInClick}
+                className="px-6 py-2.5 rounded-xl bg-[#DF1111] hover:bg-[#C50E0E] text-white text-sm font-semibold shadow-sm cursor-pointer"
+              >
+                Sign In to Continue
+              </button>
+            </div>
+          </div>
+        ) : confirmedOrder ? (
           /* Order Confirmation / Pending Restaurant Approval Screen */
           <div className="p-7 sm:p-10 text-center space-y-5">
             {cancelledNotice ? (
@@ -233,7 +292,7 @@ export default function Checkout({
                         : 'Total Paid'}
                     </span>
                     <span className="font-extrabold text-[#DF1111]">
-                      ${confirmedOrder.total}
+                      ৳{confirmedOrder.total}
                     </span>
                   </div>
                 </div>
@@ -393,19 +452,73 @@ export default function Checkout({
               </div>
             </div>
 
+            {/* Promo Code */}
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 flex items-center">
+                  <Tag className="w-4 h-4 text-stone-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => {
+                      setPromoInput(e.target.value);
+                      setPromoError('');
+                    }}
+                    placeholder="Promo code (e.g. FOODLY20 or WELCOME10)"
+                    className="w-full bg-white border border-stone-200 rounded-lg pl-9 pr-3 py-2.5 text-xs sm:text-sm text-stone-800 placeholder:text-stone-400 focus:outline-none focus:border-stone-400"
+                  />
+                </div>
+                {promo.valid ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromoInput('');
+                      setPromoError('');
+                      onApplyPromo?.('');
+                    }}
+                    className="px-3.5 py-2.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-xs font-semibold text-stone-700 cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleApplyPromo}
+                    className="px-4 py-2.5 rounded-lg bg-[#111111] hover:bg-stone-800 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                )}
+              </div>
+              {promoError && (
+                <p className="text-xs font-medium text-[#DF1111]">{promoError}</p>
+              )}
+              {promo.valid && (
+                <p className="text-xs font-semibold text-emerald-700">
+                  Promo {promo.code} applied ({promo.label})!
+                </p>
+              )}
+            </div>
+
             {/* Order Summary */}
             <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-2 text-sm">
               <div className="flex justify-between text-stone-600">
                 <span>Subtotal ({cartItems.reduce((s, i) => s + i.qty, 0)} items)</span>
-                <span>${subtotal.toFixed(2)}</span>
+                <span>৳{subtotal.toFixed(2)}</span>
               </div>
+              {promo.valid && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Promo ({promo.code} &bull; {promo.label})</span>
+                  <span>-৳{promo.discount.toFixed(2)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-stone-600">
                 <span>Delivery Fee</span>
                 <span>
                   {deliveryFee === 0 ? (
                     <span className="text-emerald-600 font-semibold">Free</span>
                   ) : (
-                    `$${deliveryFee.toFixed(2)}`
+                    `৳${deliveryFee.toFixed(2)}`
                   )}
                 </span>
               </div>
@@ -413,7 +526,7 @@ export default function Checkout({
                 <span>
                   {paymentMethod === 'cod' ? 'Cash Due on Delivery' : 'Total'}
                 </span>
-                <span>${total.toFixed(2)}</span>
+                <span>৳{total.toFixed(2)}</span>
               </div>
             </div>
 
@@ -436,13 +549,100 @@ export default function Checkout({
                     ? 'Redirecting to SSLCommerz...'
                     : 'Placing Order...'
                   : paymentMethod === 'cod'
-                  ? `Place COD Order ($${total.toFixed(2)})`
-                  : `Pay via SSLCommerz ($${total.toFixed(2)})`}
+                  ? `Place COD Order (৳${total.toFixed(2)})`
+                  : `Pay via SSLCommerz (৳${total.toFixed(2)})`}
               </button>
             </div>
           </form>
         )}
       </div>
+
+      {showFinalConfirm && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setShowFinalConfirm(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-stone-200 p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#DF1111] bg-red-50 px-2.5 py-1 rounded-full">
+                Final Confirmation
+              </span>
+              <h3 className="text-xl font-extrabold text-[#111111]">
+                Are you sure you want to place this order?
+              </h3>
+              <p className="text-xs text-stone-500">
+                Please double-check your items, delivery address, and payment method before confirming.
+              </p>
+            </div>
+
+            <div className="bg-stone-50 border border-stone-200/80 rounded-xl p-4 space-y-2.5 text-xs sm:text-sm">
+              <div className="flex justify-between gap-4">
+                <span className="text-stone-500">Restaurant</span>
+                <span className="font-semibold text-stone-800 text-right">
+                  {cartItems[0]?.restaurantName || 'Foodly Kitchen'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-stone-500">Items</span>
+                <span className="font-semibold text-stone-800 text-right">
+                  {cartItems.map((i) => `${i.qty}x ${i.name}`).join(', ')}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-stone-500">Deliver to</span>
+                <span className="font-semibold text-stone-800 text-right">
+                  {address.trim()}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-stone-500">Phone</span>
+                <span className="font-semibold text-stone-800 text-right">
+                  {phone.trim()}
+                </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-stone-500">Payment</span>
+                <span className="font-semibold text-stone-800 text-right">
+                  {paymentMethod === 'cod'
+                    ? 'Cash on Delivery'
+                    : 'Online Payment (SSLCommerz)'}
+                </span>
+              </div>
+              {promo.valid && (
+                <div className="flex justify-between gap-4 text-emerald-700 font-semibold">
+                  <span>Promo ({promo.code})</span>
+                  <span>-৳{promo.discount.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-4 pt-2 border-t border-stone-200 font-extrabold text-[#111111]">
+                <span>Total Amount</span>
+                <span className="text-[#DF1111]">৳{total.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setShowFinalConfirm(false)}
+                className="flex-1 bg-white border border-stone-200 hover:border-stone-300 text-stone-700 text-sm font-semibold py-3 rounded-xl transition cursor-pointer"
+              >
+                No, Go Back
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSubmit}
+                disabled={submitting}
+                className="flex-1 bg-[#DF1111] hover:bg-[#C50E0E] disabled:opacity-60 text-white text-sm font-semibold py-3 rounded-xl shadow-[0_4px_14px_rgba(223,17,17,0.25)] transition cursor-pointer"
+              >
+                {paymentMethod === 'online' ? 'Yes, Pay Now' : 'Yes, Place Order'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showMapPicker && (
         <LocationPickerModal
